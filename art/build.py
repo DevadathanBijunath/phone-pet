@@ -200,6 +200,6 @@ if __name__ == "__main__":
     drawables.mkdir(parents=True, exist_ok=True)
     for name, state in STATES.items():
         svg = draw(state)
-        (svgs / f"{name}.svg").write_text(svg)
+        (svgs / f"{name.replace('_', '-')}.svg").write_text(svg)
         (drawables / f"pet_{name}.xml").write_text(to_drawable(svg))
     (drawables / "pet_shape.xml").write_text(icon_shape())
