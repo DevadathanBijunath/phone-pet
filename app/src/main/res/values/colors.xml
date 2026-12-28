@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app and the widget share these. -->
+<resources>
+    <color name="background">#CFE0DA</color>
+    <color name="ground">#F7F4EC</color>
+    <color name="ink">#24332F</color>
+    <color name="ink_soft">#52645F</color>
+    <color name="line">#CFD6CC</color>
+    <color name="used">#B06F38</color>
+</resources>

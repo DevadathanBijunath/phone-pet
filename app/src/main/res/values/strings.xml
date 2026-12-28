@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A working name. -->
+    <string name="app_name">Phone Pet</string>
+
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+    <string name="hours_minutes">%1$d h %2$d min</string>
+
+    <!-- Welcome -->
+    <string name="welcome_title">Hello! I’m your phone pet.</string>
+    <string name="welcome_body">Pick the apps you scroll too much. When you spend a long time in them, my ears droop and I get sick. Take a break and I get better.</string>
+    <string name="welcome_promise">I always get better. No points to lose, no telling off.</string>
+    <string name="start">Let’s start</string>
+
+    <!-- Access -->
+    <string name="access_title">Let me see your app time</string>
+    <string name="access_body">Android calls this “Usage access”. You turn it on yourself in settings.</string>
+    <string name="access_can_title">What I can see</string>
+    <string name="access_can">Which apps are open, and for how long.</string>
+    <string name="access_cannot_title">What I can’t see</string>
+    <string name="access_cannot">Your screen, messages, photos or passwords.</string>
+    <string name="access_offline_title">Where it goes</string>
+    <string name="access_offline">Nowhere. This app has no internet permission, so everything stays on this phone.</string>
+    <string name="access_help">In the list, tap Phone Pet and turn the switch on. If Android says “Restricted setting”, open the app’s info page, tap the three dots at the top, choose “Allow restricted settings” and try again.</string>
+    <string name="access_open">Open settings</string>
+    <string name="access_later">Not now</string>
+
+    <!-- Apps -->
+    <string name="apps_title">Which apps make me sick?</string>
+    <string name="apps_body">Pick the ones you want to use less.</string>
+    <string name="apps_search">Search apps</string>
+    <string name="apps_loading">Looking for your apps…</string>
+    <string name="apps_none_found">No app has that name.</string>
+    <string name="next">Next</string>
+    <string name="done">Done</string>
+
+    <!-- Limit -->
+    <string name="limit_title">How much time is okay?</string>
+    <string name="limit_body">For all the apps you picked together, each day.</string>
+    <string name="limit_less">Less time</string>
+    <string name="limit_more">More time</string>
+    <string name="limit_change">A new limit counts straight away, for today too.</string>
+
+    <!-- Home -->
+    <string name="left_today">left today</string>
+    <string name="over_today">over today’s limit</string>
+    <string name="state_healthy">Feeling great</string>
+    <string name="state_tired">A bit sleepy</string>
+    <string name="state_rested">Resting up</string>
+    <string name="state_sick">Feeling sick</string>
+    <string name="state_very_sick">Tucked up in bed</string>
+    <string name="state_sleeping">Fast asleep</string>
+    <string name="help_healthy">Ears up, all good.</string>
+    <string name="help_rest">About %1$s away will help.</string>
+    <string name="help_night">A good night’s sleep will help.</string>
+    <string name="help_yesterday">Still getting over last night. About %1$s away will help.</string>
+    <string name="help_sleeping">See you in the morning.</string>
+    <string name="unsure_access_title">I can’t see your app time</string>
+    <string name="unsure_access">Without it I would only be guessing how I feel.</string>
+    <string name="unsure_access_button">Give access</string>
+    <string name="unsure_apps_title">No apps picked yet</string>
+    <string name="unsure_apps">Pick the apps you scroll too much and I’ll keep count.</string>
+    <string name="unsure_apps_button">Pick apps</string>
+    <string name="unsure_data_title">I’m not sure yet</string>
+    <string name="unsure_data">Your phone hasn’t shared any activity with me. Check back in a little while.</string>
+    <string name="day_title">Today in your apps</string>
+    <string name="day_description">Used for %1$s of %2$s today</string>
+    <string name="day_used">%1$s used</string>
+    <string name="setting_apps">Apps</string>
+    <string name="setting_limit">Daily limit</string>
+    <string name="setting_about">How I work</string>
+    <plurals name="apps_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <string name="pet_description">Your pet: %1$s</string>
+
+    <!-- About -->
+    <string name="about_title">How I work</string>
+    <string name="about_feel_title">How I feel</string>
+    <string name="about_feel">Up to three quarters of your limit I’m fine. After that I get sleepy. At the limit I get sick, and at one and a half times the limit I go to bed.</string>
+    <string name="about_better_title">How I get better</string>
+    <string name="about_better">After five minutes away I start to recover. Past the limit, I can’t get fully well on the same day, but a night’s rest puts me right.</string>
+    <string name="about_widget_title">The home screen widget</string>
+    <string name="about_widget">It updates about every 15 minutes, and Android may make it wait longer to save battery. The time on it tells you how old it is. Tap that time to update it now.</string>
+    <string name="about_private_title">Your privacy</string>
+    <string name="about_private">I use your phone’s own record of app time and only show it to you. There is no internet permission, no account, no ads and no tracking.</string>
+    <string name="back">Back</string>
+
+    <!-- Widget -->
+    <string name="widget_name">Phone Pet</string>
+    <string name="widget_description">Your pet and the time you have left today</string>
+    <string name="widget_left">%1$s left</string>
+    <string name="widget_over">%1$s over</string>
+    <string name="widget_unsure">Tap to set up</string>
+    <string name="widget_unsure_data">Not sure yet</string>
+    <string name="widget_as_of">As of %1$s</string>
+    <string name="widget_refresh">Updated at %1$s. Tap to update now.</string>
+</resources>
