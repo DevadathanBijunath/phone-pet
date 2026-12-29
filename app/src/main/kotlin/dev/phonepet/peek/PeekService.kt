@@ -1,5 +1,6 @@
 package dev.phonepet.peek
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,24 +12,30 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.phonepet.MainActivity
 import dev.phonepet.R
+import dev.phonepet.bunny.Bedtime
 import dev.phonepet.bunny.Sound
 import dev.phonepet.data.Choices
 import dev.phonepet.data.PetSounds
 import dev.phonepet.data.PhoneUsage
+import dev.phonepet.health.Busy
 import dev.phonepet.health.LimitCall
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
@@ -40,7 +47,7 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 
 /**
- * Lets the pet sit at the bottom of the apps you picked, with a running clock, and tells you when your time is up. Off until the person turns it on.
+ * Lets the pet sit at the bottom of the apps you picked, with a running clock, and tucks the app into bed when your time is up. Off until the person turns it on.
  *
  * It only looks at which app is open, the same record the rest of the app uses. It cannot see what
  * is on the screen. While the screen is off it does nothing at all.
@@ -58,18 +65,39 @@ class PeekService : Service() {
     private var openApp: String? = null
     private var readUntil = 0L
 
+    /** The blanket is over the app. Then only the app in front matters, and it is looked at more often. */
+    @Volatile private var tucking = false
+
     // Only used on the main thread.
     private var view: TimerPetView? = null
     private var sentAway = false
     private var looking = false
-    private var call: LimitView? = null
+    private var bed: BedtimeView? = null
+    private var bedSince = 0L
+    private var lookedAt = 0L
 
     private val look = object : Runnable {
         override fun run() {
             worker.execute(::lookAtPhone)
-            main.postDelayed(this, EVERY)
+            main.postDelayed(this, if (bed == null) EVERY else EVERY_IN_BED)
         }
     }
+
+    /** Calls, alarms and the lock screen come first. And if the blanket is stuck in any way, it goes. */
+    private val guard = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtime()
+            val view = bed ?: return
+            val stuck = (!view.drawn && now - bedSince > STUCK) || now - lookedAt > STUCK
+            val busy = busy()
+            if (stuck || busy.any) {
+                Log.i("PhonePet", "The blanket makes room: stuck $stuck, $busy")
+                return endBed()
+            }
+            main.postDelayed(this, GUARD)
+        }
+    }
+    private val giveUp = Runnable { endBed() }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) =
@@ -114,7 +142,7 @@ class PeekService : Service() {
     private fun stopLooking() {
         looking = false
         main.removeCallbacks(look)
-        hangUp()
+        endBed()
         sentAway = false
         remove()
     }
@@ -125,15 +153,25 @@ class PeekService : Service() {
         val from = if (readUntil == 0L || readUntil > now) now - 60 * 60_000L else readUntil - 2 * EVERY
         readUntil = now
         usage.events(from, now).lastOrNull { it.kind == UsageEvent.Kind.OPENED }?.let { openApp = it.app }
-        val reading = if (openApp in choices.apps) usage.readPet(choices, now) as? Reading.Known else null
+        val picked = openApp in choices.apps
+        if (tucking) {
+            main.post {
+                lookedAt = SystemClock.elapsedRealtime()
+                if (!allowed(this)) endBed() else if (!picked) bed?.leave()
+            }
+            return
+        }
+        val reading = if (picked) usage.readPet(choices, now) as? Reading.Known else null
         main.post { decide(reading) }
     }
 
     private fun decide(reading: Reading.Known?) {
         if (!looking) return
         if (!allowed(this)) return stopSelf()
-        if (reading == null) hangUp() else if (call == null) callIfOver(reading)
-        if (call != null) return remove()
+        if (bed != null) return
+        if (reading != null) tuckIn(reading)
+        // The small one slips away to fetch the blanket.
+        if (bed != null) return view?.leave() ?: Unit
         if (reading == null) {
             sentAway = false
             return remove()
@@ -149,44 +187,86 @@ class PeekService : Service() {
         return "${getString(time.id, *time.parts)} ${getString(if (over) R.string.over_today else R.string.left_today)}"
     }
 
-    /** Stands up when the limit is reached, and again for every ten minutes after it. */
-    private fun callIfOver(reading: Reading.Known) {
+    /** Comes when the limit is reached, and again as [LimitCall] says. */
+    private fun tuckIn(reading: Reading.Known) {
         // A new day or a new limit starts again.
-        val key = "${reading.dayStart}/${reading.limit}/"
-        val last = choices.lastCall.takeIf { it.startsWith(key) }?.removePrefix(key)?.toIntOrNull() ?: -1
-        val due = LimitCall.due(reading.timeLeft, reading.overLimit, last) ?: return
-        val first = reading.overLimit < LimitCall.EVERY
-        val time = duration((if (first) reading.limit else reading.overLimit) / PetHealth.MINUTE).let { getString(it.id, *it.parts) }
-        val new = LimitView(
-            this, choices.outfit, mood(reading), calm(),
-            getString(if (first) R.string.call_title else R.string.call_title_more),
-            getString(if (first) R.string.call_body else R.string.call_body_more, time),
-            onStop = {
-                hangUp()
+        val day = "${reading.dayStart}/${reading.limit}/"
+        val before = LimitCall.read(choices.lastCall, day)
+        val due = before.due(reading.timeLeft, reading.overLimit) ?: return
+        if (busy().any) return
+        val limit = words(reading.limit)
+        val message = when {
+            before.quietUntil != null -> getString(R.string.bed_promised)
+            reading.overLimit < PetHealth.MINUTE -> getString(R.string.bed_first, limit)
+            else -> getString(R.string.bed_again, words(reading.overLimit), limit)
+        }
+        val since = SystemClock.elapsedRealtime()
+        lateinit var new: BedtimeView
+        new = BedtimeView(
+            this, choices.outfit, calm(), message,
+            onAnswer = { answer ->
+                if (answer == Bedtime.Answer.MORE) {
+                    val over = reading.overLimit + SystemClock.elapsedRealtime() - since
+                    choices.lastCall = due.moreTime(over).write(day)
+                }
+                main.postDelayed(giveUp, STUCK)
+            },
+            onAsleep = {
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
-            onLater = ::hangUp,
+            onEnd = { if (bed === new) endBed() },
         )
+        // It never takes the focus, so Back, Home and the notifications work as always.
         val place = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
-        )
+        ).apply {
+            title = getString(R.string.bed_name)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
         try {
             windows.addView(new, place)
-            call = new
-            choices.lastCall = key + due
-            if (choices.sounds) sounds.play(Sound.SQUEAK)
         } catch (e: WindowManager.BadTokenException) {
-            Log.w("PhonePet", "Could not call", e)
+            Log.w("PhonePet", "Could not tuck in", e)
+            return
         }
+        bed = new
+        bedSince = since
+        lookedAt = since
+        tucking = true
+        choices.lastCall = due.write(day)
+        if (choices.sounds) sounds.play(Sound.SQUEAK)
+        main.postDelayed(guard, GUARD)
+        main.removeCallbacks(look)
+        main.postDelayed(look, EVERY_IN_BED)
     }
 
-    private fun hangUp() {
-        call?.let(windows::removeView)
-        call = null
+    private fun words(time: Long) = duration(time / PetHealth.MINUTE).let { getString(it.id, *it.parts) }
+
+    private fun endBed() {
+        main.removeCallbacks(guard)
+        main.removeCallbacks(giveUp)
+        tucking = false
+        val old = bed ?: return
+        bed = null
+        takeAway(old)
+    }
+
+    /** None of this needs a permission. */
+    private fun busy(): Busy {
+        val audio = getSystemService(AudioManager::class.java)
+        val playing = audio.activePlaybackConfigurations.map { it.audioAttributes.usage }
+        return Busy(
+            locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked,
+            call = audio.mode != AudioManager.MODE_NORMAL || playing.any { it == AudioAttributes.USAGE_NOTIFICATION_RINGTONE || it == AudioAttributes.USAGE_VOICE_COMMUNICATION },
+            alarm = AudioAttributes.USAGE_ALARM in playing,
+        )
     }
 
     private fun calm() = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -234,8 +314,18 @@ class PeekService : Service() {
     }
 
     private fun remove() {
-        view?.let(windows::removeView)
+        val old = view ?: return
         view = null
+        takeAway(old)
+    }
+
+    private fun takeAway(old: View) {
+        try {
+            windows.removeViewImmediate(old)
+        } catch (e: IllegalArgumentException) {
+            // Android has taken it away already.
+            Log.w("PhonePet", "Was gone", e)
+        }
     }
 
     private fun notice(): Notification {
@@ -255,6 +345,9 @@ class PeekService : Service() {
     companion object {
         private const val CHANNEL = "peek"
         private const val EVERY = 2_000L
+        private const val EVERY_IN_BED = 500L
+        private const val GUARD = 250L
+        private const val STUCK = 6_000L
         private const val WIDTH = 174
         private const val HEIGHT = 104
         /** Above the row of buttons most apps have at the bottom. */
