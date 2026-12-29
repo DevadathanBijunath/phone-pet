@@ -41,5 +41,3 @@ fun stillPet(outfit: Outfit, mood: Mood): Bunny = bodyOf(outfit, mood, calm = tr
 fun petPicture(outfit: Outfit, mood: Mood, pixels: Int): Bitmap = createBitmap(pixels, pixels).also {
     PetStamp(outfit).draw(Canvas(it), stillPet(outfit, mood), pixels * .48f, pixels * .95f, pixels / 420f, SHADOW)
 }
-
-val SHADOW = Color(0x2E10182F)

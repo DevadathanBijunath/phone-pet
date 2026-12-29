@@ -28,10 +28,13 @@ import dev.phonepet.R
 import dev.phonepet.data.Choices
 import dev.phonepet.data.PhoneUsage
 import dev.phonepet.health.PeekPlan
+import dev.phonepet.health.PetHealth
 import dev.phonepet.health.PetState
 import dev.phonepet.health.Reading
 import dev.phonepet.health.UsageEvent
+import dev.phonepet.ui.duration
 import dev.phonepet.ui.mood
+import dev.phonepet.ui.roundedUp
 import java.util.concurrent.Executors
 
 /**
@@ -136,15 +139,19 @@ class PeekService : Service() {
     private fun add(reading: Reading.Known) {
         val density = resources.displayMetrics.density
         val calm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val over = reading.timeLeft == 0L
+        val time = duration(if (over) reading.overLimit / PetHealth.MINUTE else roundedUp(reading.timeLeft))
+        val number = getString(time.id, *time.parts)
+        val label = getString(if (over) R.string.peek_over else R.string.peek_left)
         val new = PeekView(
-            this, choices.outfit, mood(reading), calm,
+            this, choices.outfit, mood(reading), calm, number, label,
             onSentAway = {
                 plan.sendAway(System.currentTimeMillis())
                 view?.leave()
             },
             onGone = ::remove,
         )
-        new.contentDescription = getString(R.string.app_name)
+        new.contentDescription = "$number $label"
         val place = WindowManager.LayoutParams(
             (WIDTH * density).toInt(), (HEIGHT * density).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -186,8 +193,8 @@ class PeekService : Service() {
     companion object {
         private const val CHANNEL = "peek"
         private const val EVERY = 2_500L
-        private const val WIDTH = 124
-        private const val HEIGHT = 146
+        private const val WIDTH = 200
+        private const val HEIGHT = 150
         private const val DOWN = 90
 
         fun allowed(context: Context) = Settings.canDrawOverlays(context)

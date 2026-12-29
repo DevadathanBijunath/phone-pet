@@ -11,12 +11,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.toArgb
+import dev.phonepet.bunny.Bit
+import dev.phonepet.bunny.BitKind
 import dev.phonepet.bunny.Bunny
 import dev.phonepet.bunny.Ear
 import dev.phonepet.bunny.Mood
 import dev.phonepet.bunny.Mouth
 import dev.phonepet.bunny.Move
+import dev.phonepet.bunny.TURN_AROUND
 import dev.phonepet.pets.Ears
 import dev.phonepet.pets.Outfit
 import dev.phonepet.pets.Tail
@@ -79,7 +83,19 @@ class PetPainter(private val outfit: Outfit = Outfit(), triangles: Triangles? = 
         val melt = b.melt.v
 
         val high = (1 + b.py / 260).coerceIn(.35, 1.0)
-        oval(b.px.v + 4, 7.0, 172 * high * (1 + melt * .28), 13 * high, floor)
+        oval(b.x + b.px.v + 4, 7.0, 172 * high * (1 + melt * .28), 13 * high, floor)
+        if (b.x == 0.0 && b.turn == 0.0) {
+            pet(b, melt)
+        } else {
+            withTransform({
+                translate(b.x.toFloat(), 0f)
+                rotate(degrees(b.turn), offset(b.px.v, TURN_AROUND + b.py))
+            }) { pet(b, melt) }
+        }
+        for (bit in b.bits) bit(b, bit)
+    }
+
+    private fun DrawScope.pet(b: Bunny, melt: Double) {
 
         when (kind.tail) {
             Tail.PUFF -> {
@@ -139,17 +155,37 @@ class PetPainter(private val outfit: Outfit = Outfit(), triangles: Triangles? = 
         if (b.mood == Mood.VERY_SICK) iceBag(b)
 
         mesh?.flush()
-        for (bit in b.bits) {
-            val left = 1 - bit.t / bit.life
-            val alpha = min(1.0, left * 1.6).toFloat()
-            if (bit.dust) {
-                drawCircle(white, (bit.radius * (.6 + bit.t * 2.2)).toFloat(), offset(bit.x + b.px.v, bit.y), alpha)
-            } else {
+    }
+
+    private fun DrawScope.bit(b: Bunny, bit: Bit) {
+        val left = 1 - bit.t / bit.life
+        val alpha = min(1.0, left * 1.6).toFloat()
+        val x = bit.x + b.x
+        when (bit.kind) {
+            BitKind.DUST -> drawCircle(white, (bit.radius * (.6 + bit.t * 2.2)).toFloat(), offset(x + b.px.v, bit.y), alpha)
+            BitKind.SNEEZE -> {
                 val d = hypot(bit.vx, bit.vy).takeIf { it > 0 } ?: 1.0
                 drawLine(
-                    pencil, offset(bit.x, bit.y), offset(bit.x + bit.vx / d * 24 * left, bit.y + bit.vy / d * 24 * left),
+                    pencil, offset(x, bit.y), offset(x + bit.vx / d * 24 * left, bit.y + bit.vy / d * 24 * left),
                     THIN.toFloat(), StrokeCap.Round, alpha = alpha,
                 )
+            }
+            BitKind.HEART -> {
+                val r = bit.radius * min(1.0, bit.t * 7)
+                val y = bit.y + b.py
+                val sway = x + sin(bit.t * 5 + bit.radius) * 6
+                val heart = path().apply {
+                    moveTo(sway.toFloat(), (y + r).toFloat())
+                    for (d in SIDES) {
+                        cubicTo(
+                            (sway + d * r * 1.7).toFloat(), (y - r * .1).toFloat(), (sway + d * r * .9).toFloat(), (y - r * 1.3).toFloat(),
+                            sway.toFloat(), (y - r * .45).toFloat(),
+                        )
+                        if (d == SIDES.first()) moveTo(sway.toFloat(), (y + r).toFloat())
+                    }
+                    close()
+                }
+                drawPath(heart, cloth, alpha)
             }
         }
     }
@@ -200,6 +236,16 @@ class PetPainter(private val outfit: Outfit = Outfit(), triangles: Triangles? = 
             val x = spot[0]
             val y = spot[1]
             when {
+                b.dizzy > 0 -> {
+                    corners.clear()
+                    for (i in 0..11) {
+                        val a = i * .95 + b.t * 9 * d
+                        corners.add(x + cos(a) * (1.5 + i * 1.35), y + sin(a) * (1.5 + i * 1.35))
+                    }
+                    curve.smooth(corners, closed = false, 4)
+                    ink(curve, 76 + d, THIN * .8)
+                }
+                b.joy.v > .5 -> line(6, 78 + d, THIN, x - 16, y + 6, x - 8, y - 5, x, y - 8, x + 8, y - 5, x + 16, y + 6)
                 squint > .5 -> {
                     val k = 15.0 * d
                     line(5, 70 + d, THIN, x + k, y - 11, x - k * .6, y, x + k, y + 9)

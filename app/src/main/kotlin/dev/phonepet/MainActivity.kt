@@ -10,7 +10,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.phonepet.data.Choices
 import dev.phonepet.data.DayNotes
+import dev.phonepet.data.MotionSensor
 import dev.phonepet.data.PhoneUsage
 import dev.phonepet.health.DayNote
 import dev.phonepet.health.PetHealth
@@ -49,7 +53,9 @@ import dev.phonepet.ui.AppChoice
 import dev.phonepet.ui.AppsPage
 import dev.phonepet.ui.HomePage
 import dev.phonepet.ui.LimitPage
+import dev.phonepet.ui.Motion
 import dev.phonepet.ui.PeekPage
+import dev.phonepet.ui.isNight
 import dev.phonepet.ui.PetPage
 import dev.phonepet.ui.WeekPage
 import dev.phonepet.ui.WelcomePage
@@ -61,10 +67,12 @@ import dev.phonepet.week.shareIntent
 import dev.phonepet.week.weekPicture
 import dev.phonepet.widget.PetWidget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Date
 
@@ -167,6 +175,29 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
         }
     }
 
+    val motion = remember { Motion() }
+    val hour = remember(now) { LocalTime.now().let { it.hour + it.minute / 60f } }
+    if (screen == Screen.HOME) {
+        LaunchedEffect(lifecycle) {
+            val sensor = MotionSensor(context, motion)
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                sensor.start()
+                try {
+                    awaitCancellation()
+                } finally {
+                    sensor.stop()
+                }
+            }
+        }
+    }
+    // The clock at the top must be readable on the sky of the hour.
+    val window = LocalActivity.current?.window
+    val darkTheme = isSystemInDarkTheme()
+    val darkTop = if (screen == Screen.HOME && reading != null) isNight(hour) else darkTheme
+    LaunchedEffect(window, darkTop) {
+        window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = !darkTop }
+    }
+
     val clockFormat = remember(now) { DateFormat.getTimeFormat(context) }
     val buttonText = stringResource(if (setUp) R.string.done else R.string.next)
 
@@ -197,7 +228,7 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
             },
         )
         Screen.HOME -> HomePage(
-            reading, lastMood, outfit, Wear.earned(goodDays).size > presentsSeen, peek, now, { clockFormat.format(Date(it)) }, picked.size, limit,
+            reading, lastMood, outfit, Wear.earned(goodDays).size > presentsSeen, peek, motion, hour, now, { clockFormat.format(Date(it)) }, picked.size, limit,
             onAccess = { screen = Screen.ACCESS },
             onApps = { screen = Screen.APPS },
             onLimit = { screen = Screen.LIMIT },

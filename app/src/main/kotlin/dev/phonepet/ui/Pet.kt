@@ -16,13 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -33,6 +37,7 @@ import dev.phonepet.bunny.Bunny
 import dev.phonepet.bunny.Mood
 import dev.phonepet.pets.Outfit
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** One living bunny, and where it stands on the screen. */
@@ -50,10 +55,38 @@ class PetState(val bunny: Bunny, outfit: Outfit) {
         return Offset((point.x - size.width / 2f) / scale, (point.y - size.height * FLOOR) / scale)
     }
 
+    /** How far the pet can go to each side before it touches the edge. */
+    internal fun roomIn(size: IntSize): Double =
+        (size.width / 2f / (size.height / BOX_HEIGHT) - HALF_PET).coerceAtLeast(0f).toDouble()
+
     internal companion object {
+        private const val HALF_PET = 125f
+
         /** The box is this many drawing units high. Jumps may go above it. */
         const val BOX_HEIGHT = 470f
         const val FLOOR = .93f
+    }
+}
+
+/** Tells rubbing from pulling: the finger goes back and forth without going far. */
+private class Rubbing {
+    private var turningPoint = 0f
+    private var way = 0f
+    private var turns = 0
+
+    fun isRubbed(at: Offset, start: Offset): Boolean {
+        val x = at.x - start.x
+        val moved = x - turningPoint
+        if (way == 0f) {
+            if (abs(moved) > 14) way = moved
+        } else if (moved * way > 0) {
+            turningPoint = x
+        } else if (abs(moved) > 14) {
+            turns++
+            way = moved
+            turningPoint = x
+        }
+        return turns >= 2 && abs(at.y - start.y) < 90
     }
 }
 
@@ -94,21 +127,30 @@ fun Modifier.watchedBy(pet: PetState): Modifier = this
 
 /** The pet. Tap it, or grab it, pull and let go. */
 @Composable
-fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier) {
-    val floor = Look.floor
+fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor: Color = Look.floor, motion: Motion? = null) {
+    val touch = LocalHapticFeedback.current
     val hello = stringResource(R.string.pet_hello)
     val slop = LocalViewConfiguration.current.touchSlop / 2
 
     // This clock stops by itself when the app is not on the screen.
     LaunchedEffect(pet) {
-        val motion = coroutineContext[MotionDurationScale]
+        val animations = coroutineContext[MotionDurationScale]
         var last = 0L
+        var shakes = motion?.shakes ?: 0
         while (true) {
             withFrameNanos { now ->
                 // Animations turned off in the phone's settings: no idle movements and no wobbling lines.
-                pet.bunny.calm = motion?.scaleFactor == 0f
+                pet.bunny.calm = animations?.scaleFactor == 0f
+                if (motion != null) {
+                    pet.bunny.tilt = motion.tilt.toDouble()
+                    if (shakes != motion.shakes) pet.bunny.shake()
+                    shakes = motion.shakes
+                }
                 if (last != 0L) pet.bunny.step((now - last) / 1e9)
                 last = now
+                val bump = pet.bunny.takeBump()
+                if (bump > .45) touch.performHapticFeedback(HapticFeedbackType.LongPress)
+                else if (bump > .05) touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 pet.frame = now
             }
         }
@@ -116,7 +158,10 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier) {
 
     Box(
         modifier
-            .onGloballyPositioned { pet.place = it }
+            .onGloballyPositioned {
+                pet.place = it
+                pet.bunny.room = pet.roomIn(it.size)
+            }
             .semantics {
                 contentDescription = description
                 role = Role.Image
@@ -126,7 +171,8 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val start = pet.units(down.position)
-                    if (kotlin.math.abs(start.x) > 200) return@awaitEachGesture
+                    if (abs(start.x - pet.bunny.x) > 200 || start.y < pet.bunny.py - 400) return@awaitEachGesture
+                    val rubbing = Rubbing()
                     var pulling = false
                     try {
                         while (true) {
@@ -141,7 +187,8 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier) {
                             if (pulling) {
                                 change.consume()
                                 val now = pet.units(change.position)
-                                pet.bunny.pull((now.x - start.x).toDouble(), (now.y - start.y).toDouble())
+                                if (!pet.bunny.carried && rubbing.isRubbed(now, start)) pet.bunny.stroke((now.x - start.x).toDouble())
+                                else pet.bunny.pull((now.x - start.x).toDouble(), (now.y - start.y).toDouble())
                             }
                         }
                     } finally {

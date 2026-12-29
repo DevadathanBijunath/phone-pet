@@ -10,6 +10,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.random.Random
@@ -67,9 +68,11 @@ class Ear internal constructor(val side: Int) {
     }
 }
 
-/** A puff of dust or a sneeze line. */
+enum class BitKind { DUST, SNEEZE, HEART }
+
+/** A puff of dust, a sneeze line or a little heart. */
 class Bit internal constructor(
-    val dust: Boolean, var x: Double, var y: Double, var vx: Double, var vy: Double,
+    val kind: BitKind, var x: Double, var y: Double, var vx: Double, var vy: Double,
     val radius: Double, val life: Double,
 ) {
     var t = 0.0
@@ -113,9 +116,11 @@ class Bunny(
     val squint = Spring(260.0, 24.0)
     /** How far the blanket or ice bag has arrived, 0 to 1. */
     val prop = Spring(120.0, 12.0)
+    /** How much it enjoys being stroked, 0 to 1. */
+    val joy = Spring(140.0, 20.0)
     private val springs = arrayOf(
         sy, lean, rot, px, melt, lid, lookX, lookY, open, pawLx, pawLy, pawRx, pawRy, foot,
-        earL, earR, bendL, bendR, squint, prop,
+        earL, earR, bendL, bendR, squint, prop, joy,
     )
 
     val ears = arrayOf(Ear(-1), Ear(1))
@@ -147,6 +152,40 @@ class Bunny(
     private var gazing = false
     private var gazeX = 0.0
     private var gazeY = 0.0
+
+    // Being carried, thrown and tipped about. This moves and turns the finished drawing as a whole.
+
+    /** How far it can go to each side. 0 keeps it in its place, and then it can only be stretched. */
+    var room = 0.0
+        set(value) {
+            field = value
+            x = x.coerceIn(-value, value)
+        }
+    /** How high it can fly. */
+    var ceiling = 300.0
+    /** Where it is, from the middle. */
+    var x = 0.0
+        private set
+    /** How far it has turned over, in radians. */
+    var turn = 0.0
+        private set
+    /** How far the phone leans to a side: 0 is upright, 1 is on its side. */
+    var tilt = 0.0
+    var carried = false
+        private set
+    private var vx = 0.0
+    private var vxBefore = 0.0
+    private var spin = 0.0
+    private var fromX = 0.0
+    private var thrown = false
+    private var spun = 0.0
+    /** Seconds until its head stops spinning. */
+    var dizzy = 0.0
+        private set
+    private var strokedUntil = -1.0
+    private var nextHeart = 0.0
+    private var nextHop = 0.0
+    private var bumpWaiting = 0.0
 
     private val spot = DoubleArray(2)
 
@@ -188,7 +227,7 @@ class Bunny(
         earR.to = mood.earR
         bendL.to = mood.bendL
         bendR.to = mood.bendR
-        for (s in arrayOf(lean, rot, px, open, foot, squint, lookX, lookY)) s.to = 0.0
+        for (s in arrayOf(lean, rot, px, open, foot, squint, lookX, lookY, joy)) s.to = 0.0
         mouth = mood.mouth
         paws()
     }
@@ -214,8 +253,24 @@ class Bunny(
         },
     )
 
-    /** Grab the bunny and pull it this far. */
+    /** Grab the bunny and pull it this far. Pull far enough and its feet come off the floor. */
     fun pull(dx: Double, dy: Double) {
+        if (!held && !carried) fromX = x
+        if (room > 0 && !carried && (dy < -LIFT || abs(dx) > LIFT)) {
+            held = false
+            carried = true
+            thrown = false
+            inAir = false
+            rest()
+            sy.vel += 2.0
+            bump(.35)
+        }
+        if (carried) {
+            heldX = (fromX + dx).coerceIn(-room, room)
+            heldY = min(0.0, dy + LIFT * .6).coerceAtLeast(-ceiling)
+            move = null
+            return
+        }
         held = true
         heldX = dx.coerceIn(-190.0, 190.0)
         heldY = dy.coerceIn(-190.0, 120.0)
@@ -223,6 +278,13 @@ class Bunny(
     }
 
     fun letGo() {
+        if (carried) {
+            carried = false
+            vx = vx.coerceIn(-FASTEST, FASTEST)
+            vy = vy.coerceIn(-FASTEST, FASTEST)
+            fly(vx * .0065)
+            return
+        }
         if (!held) return
         held = false
         rest()
@@ -230,10 +292,54 @@ class Bunny(
         nextIdle = t + 2
     }
 
+    private fun fly(spinning: Double) {
+        rest()
+        thrown = true
+        inAir = true
+        spun = 0.0
+        spin = spinning.coerceIn(-13.0, 13.0)
+        open.to = .8
+        paws(-70.0, -66.0, 72.0, -72.0)
+    }
+
+    /** The phone was shaken. */
+    fun shake() {
+        if (carried || held || inAir || room <= 0 || calm) return
+        move = null
+        vx = (random() - .5) * 1500
+        vy = -1250.0
+        fly(if (random() < .5) -9.0 else 9.0)
+        bump(.8)
+    }
+
+    /** A finger rubbing it. [dx] is where the finger is, from where it started. */
+    fun stroke(dx: Double) {
+        if (carried) return
+        held = false
+        if (joy.to == 0.0) {
+            move = null
+            rest()
+            nextHeart = t + .25
+        }
+        strokedUntil = t + .7
+        nextIdle = t + 2
+        joy.to = 1.0
+        lean.to = (dx / 420).coerceIn(-.22, .22)
+        lookY.to = -.35
+        if (mood == Mood.HEALTHY || mood == Mood.TIRED) mouth = Mouth.CAT
+    }
+
+    /** How hard it hit something since the last time this was asked, 0 to 1. For a small buzz. */
+    fun takeBump(): Double = bumpWaiting.also { bumpWaiting = 0.0 }
+
+    private fun bump(strength: Double) {
+        bumpWaiting = max(bumpWaiting, strength.coerceIn(0.0, 1.0))
+    }
+
     /** Look at a point in drawing units. */
-    fun lookAt(x: Double, y: Double) {
+    fun lookAt(px: Double, y: Double) {
         gazing = true
-        gazeX = (x / 230).coerceIn(-1.0, 1.0)
+        gazeX = ((px - x) / 230).coerceIn(-1.0, 1.0)
         gazeY = ((y + 130) / 230).coerceIn(-1.0, 1.0)
     }
 
@@ -265,7 +371,25 @@ class Bunny(
     private fun tick(dt: Double) {
         t += dt
         val playing = move
-        if (held) {
+        if (dizzy > 0) {
+            dizzy -= dt
+            lean.to = sin(t * 6.5) * .17
+            lookX.to = cos(t * 6.5) * .7
+            nextIdle = t + 1
+            if (dizzy <= 0) { dizzy = 0.0; rest() }
+        }
+        if (joy.to > 0 && t > strokedUntil) rest()
+        if (joy.to > 0 && t > nextHeart) {
+            nextHeart = t + .42
+            if (!calm) bits += Bit(BitKind.HEART, -70 + random() * 140, -235.0, (random() - .5) * 50, -95.0, 11 + random() * 6, 1.3)
+            bump(.12)
+        }
+        if (carried) {
+            sy.to = (1.08 - vy * .00018).coerceIn(.8, 1.35)
+            open.to = if (mood == Mood.HEALTHY) .75 else .3
+            val kick = sin(t * 17) * 7
+            paws(-62.0, -60 + kick, 64.0, -60 - kick)
+        } else if (held) {
             sy.to = (1 - heldY / 260).coerceIn(.55, 1.72)
             lean.to = heldX / 230
             squint.to = (hypot(heldX, heldY) / 130).coerceIn(0.0, 1.0)
@@ -278,7 +402,7 @@ class Bunny(
                 rest()
                 nextIdle = t + 1.4 + random() * 2.6
             }
-        } else if (!calm && t > nextIdle) {
+        } else if (!calm && !thrown && dizzy <= 0 && joy.to == 0.0 && t > nextIdle) {
             val choices = Move.idle(mood)
             play(choices[floor(random() * choices.size).toInt()])
         }
@@ -287,17 +411,14 @@ class Bunny(
             lookY.to = gazeY
         }
         for (s in springs) s.tick(dt)
-        if (inAir) {
+        if (carried) {
+            carry(dt)
+        } else if (inAir) {
             vy += 3000 * dt
             py += vy * dt
-            if (py >= 0) {
-                py = 0.0
-                inAir = false
-                sy.vel -= vy * .0062
-                puff()
-                vy = 0.0
-            }
+            if (py >= 0) land()
         }
+        if (room > 0 && !carried) roam(dt)
         for (e in ears) swing(e, dt)
         blink = max(0.0, blink - dt * 7.5)
         if (t > blinkAt) {
@@ -321,14 +442,116 @@ class Bunny(
         }
     }
 
+    /** Follows the finger like something soft on a string, so a flick turns into a throw. */
+    private fun carry(dt: Double) {
+        vx += (420 * (heldX - x) - 34 * vx) * dt
+        vy += (420 * (heldY - py) - 34 * vy) * dt
+        x += vx * dt
+        py = min(0.0, py + vy * dt)
+        spin += (150 * ((vx * .0004).coerceIn(-.7, .7) - turn) - 15 * spin) * dt
+        turn += spin * dt
+    }
+
+    private fun land() {
+        val hard = vy
+        py = 0.0
+        sy.vel -= hard.coerceAtMost(1500.0) * .0062
+        puff()
+        if (thrown) bump(hard / 2200)
+        if (thrown && hard > 620) {
+            vy = -hard * .4
+            vx *= .72
+            spin *= .55
+        } else {
+            vy = 0.0
+            inAir = false
+            if (thrown) {
+                thrown = false
+                rest()
+                nextHop = t + .9
+                nextIdle = t + 1.2
+                if (!calm && spun > 5) dizzy = 2.4
+            }
+        }
+    }
+
+    /** Rolls through the air, bumps into the sides, slides when the phone is tipped, and hops home. */
+    private fun roam(dt: Double) {
+        if (inAir && thrown) {
+            turn += spin * dt
+            spun += abs(spin) * dt
+            if (py < -ceiling) {
+                py = -ceiling
+                vy = abs(vy) * .5
+                bump(.3)
+            }
+        } else if (turn != 0.0 || spin != 0.0) {
+            // Back on its feet, the short way round.
+            val upright = round(turn / (2 * PI)) * 2 * PI
+            spin += (210 * (upright - turn) - 19 * spin) * dt
+            turn += spin * dt
+            if (abs(turn - upright) < .004 && abs(spin) < .05) {
+                turn = 0.0
+                spin = 0.0
+            }
+        }
+        val tipped = !calm && !held && abs(tilt) > .22
+        if (!inAir) {
+            if (tipped) {
+                vx += (tilt - sign(tilt) * .16) * 2600 * dt
+                nextHop = t + .8
+                if (move == null && dizzy <= 0) lean.to = (-tilt * .35).coerceIn(-.3, .3)
+            } else if (wasTipped && move == null) {
+                lean.to = 0.0
+            }
+            vx -= vx * (if (tipped) 1.6 else 7.0) * dt
+            if (!tipped && !held && move == null && dizzy <= 0 && joy.to == 0.0 && abs(x) > 1 && t > nextHop) goHome(dt)
+        }
+        wasTipped = tipped
+        x += vx * dt
+        if (abs(x) > room) {
+            x = sign(x) * room
+            if (abs(vx) > 260) {
+                bump(abs(vx) / 1800)
+                sy.vel += min(abs(vx), 1600.0) * .0022
+                if (inAir) spin = -spin * .6 - sign(vx) * 2
+            }
+            vx *= -.55
+        }
+    }
+
+    private fun goHome(dt: Double) {
+        if (calm || mood.melt > .3 || abs(x) < 26) {
+            // Too tired to hop, or nearly there.
+            vx = (-x * 2.2).coerceIn(-90.0, 90.0)
+            if (abs(x) < 2) {
+                x = 0.0
+                vx = 0.0
+            }
+        } else {
+            jump(330.0)
+            vx = (-x / .22).coerceIn(-430.0, 430.0)
+            sy.vel += 1.5
+            nextHop = t + .42
+            nextIdle = t + 1
+        }
+    }
+
+    private var wasTipped = false
+
     /** An ear is a chain of springs, dragged about by however the head moves. */
     private fun swing(e: Ear, dt: Double) {
         earRoot(e.side, spot)
+        // How the whole body was thrown about, seen from the body.
+        val push = if (room > 0) ((vx - vxBefore) / dt).coerceIn(-9000.0, 9000.0) else 0.0
+        if (e.side > 0) vxBefore = vx
+        val pushX = push * cos(turn) + spin * abs(spin) * 25
+        val pushY = -push * sin(turn)
         if (e.placed) {
             val speedX = (spot[0] - e.root[0]) / dt
             val speedY = (spot[1] - e.root[1]) / dt
-            val ax = ((speedX - e.rootSpeed[0]) / dt).coerceIn(-9000.0, 9000.0)
-            val ay = ((speedY - e.rootSpeed[1]) / dt).coerceIn(-9000.0, 9000.0)
+            val ax = ((speedX - e.rootSpeed[0]) / dt + pushX).coerceIn(-9000.0, 9000.0)
+            val ay = ((speedY - e.rootSpeed[1]) / dt + pushY).coerceIn(-9000.0, 9000.0)
             e.rootSpeed[0] = speedX
             e.rootSpeed[1] = speedY
             val a = e.angle
@@ -361,7 +584,7 @@ class Bunny(
     private fun puff() {
         if (calm) return
         for (d in intArrayOf(-1, 1)) for (i in 0..1) {
-            bits += Bit(true, d * (135.0 + i * 18), -6.0 - i * 9, d * (150.0 + i * 70), -40.0 - i * 30, 11.0 - i * 3, .42)
+            bits += Bit(BitKind.DUST, d * (135.0 + i * 18), -6.0 - i * 9, d * (150.0 + i * 70), -40.0 - i * 30, 11.0 - i * 3, .42)
         }
     }
 
@@ -369,7 +592,7 @@ class Bunny(
         face(.0, -92.0, 1.35, spot)
         for (i in 0 until 7) {
             val a = PI * (.12 + i * .127)
-            bits += Bit(false, spot[0] + cos(a) * 60, spot[1] + 34 + sin(a) * 22, cos(a) * 420, sin(a) * 160, 0.0, .36)
+            bits += Bit(BitKind.SNEEZE, spot[0] + cos(a) * 60, spot[1] + 34 + sin(a) * 22, cos(a) * 420, sin(a) * 160, 0.0, .36)
         }
     }
 
@@ -401,7 +624,7 @@ class Bunny(
         if (!e.placed) earRoot(e.side, e.root)
         xs[0] = e.root[0]
         ys[0] = e.root[1]
-        val lowest = -15 + min(0.0, py)
+        val lowest = if (abs(turn) > .15 || carried) 1e6 else -15 + min(0.0, py)
         for (i in 0 until Ear.JOINTS) {
             xs[i + 1] = xs[i] + sin(e.angle[i]) * piece
             ys[i + 1] = min(lowest, ys[i] - cos(e.angle[i]) * piece)
@@ -415,8 +638,12 @@ class Bunny(
     private companion object {
         val NORMAL_EARS = Ears(length = 1.0, width = DoubleArray(Ear.JOINTS))
         const val MOST_KINK = .34
-        const val TURN_AROUND = -105.0
+        const val LIFT = 95.0
+        const val FASTEST = 2600.0
     }
 }
+
+/** The height of the middle of the body, which it turns around. */
+const val TURN_AROUND = -105.0
 
 internal fun mix(a: Double, b: Double, t: Double) = a + (b - a) * t

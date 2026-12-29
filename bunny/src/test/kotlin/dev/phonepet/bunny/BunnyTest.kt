@@ -116,6 +116,73 @@ class BunnyTest {
     private companion object {
         const val TOLERANCE = .001
     }
+
+    private fun free(mood: Mood = Mood.HEALTHY) = Bunny(mood) { .6 }.apply { room = 200.0 }
+
+    @Test fun `a pull upwards lifts it and a flick throws it, and it comes home on its feet`() {
+        val bunny = free()
+        for (i in 1..20) { bunny.pull(i * 6.0, -i * 14.0); bunny.step(1 / 60.0) }
+        assertTrue(bunny.carried)
+        assertTrue("lifted to ${bunny.py}", bunny.py < -80)
+        bunny.letGo()
+        assertFalse(bunny.carried)
+        var highest = 0.0
+        bunny.run(1.0) { highest = minOf(highest, bunny.py) }
+        assertTrue("flew to $highest", highest < -180)
+        bunny.run(9.0)
+        assertEquals(0.0, bunny.x, 3.0)
+        assertEquals(0.0, bunny.turn, .05)
+        assertEquals(0.0, bunny.dizzy, 0.0)
+    }
+
+    @Test fun `it stays in the room however it is thrown, tipped and shaken`() {
+        for (mood in Mood.entries) {
+            val bunny = Bunny(mood).apply { room = 170.0 }
+            for (i in 0 until 5400) {
+                when (i % 300) {
+                    in 10..25 -> bunny.pull((i % 7 - 3) * 90.0, -(i % 11) * 40.0)
+                    26 -> bunny.letGo()
+                    150 -> bunny.shake()
+                    in 200..230 -> bunny.stroke((i % 5 - 2) * 30.0)
+                }
+                bunny.tilt = if (i / 400 % 2 == 0) 0.0 else if (i / 800 % 2 == 0) .9 else -.9
+                bunny.step(1 / 60.0)
+                assertTrue("$mood x ${bunny.x}", abs(bunny.x) <= 170.0)
+                assertTrue("$mood y ${bunny.py}", bunny.py <= 0 && bunny.py > -700)
+                assertTrue("$mood shape ${bunny.sy.v}", bunny.sy.v.isFinite() && abs(bunny.sy.v) < 5 && bunny.turn.isFinite())
+                assertTrue("$mood ears", bunny.ears.all { e -> e.angle.all { it.isFinite() } })
+            }
+        }
+    }
+
+    @Test fun `tipping the phone slides it and holding it straight brings it back`() {
+        val bunny = free().apply { tilt = .6 }
+        bunny.run(1.5)
+        assertTrue("slid to ${bunny.x}", bunny.x > 150)
+        bunny.tilt = 0.0
+        bunny.run(6.0)
+        assertEquals(0.0, bunny.x, 3.0)
+    }
+
+    @Test fun `stroking makes hearts and then stops`() {
+        val bunny = free(Mood.SICK)
+        var hearts = 0
+        bunny.run(2.0) { bunny.stroke(20.0); hearts = maxOf(hearts, bunny.bits.count { it.kind == BitKind.HEART }) }
+        assertTrue(hearts >= 2)
+        assertTrue(bunny.joy.v > .9)
+        bunny.run(3.0)
+        assertTrue(bunny.joy.v < .05)
+    }
+
+    @Test fun `without room it stays where it is`() {
+        val bunny = Bunny(Mood.HEALTHY) { .6 }
+        bunny.pull(190.0, -190.0)
+        bunny.tilt = 1.0
+        bunny.shake()
+        bunny.run(1.0)
+        assertEquals(0.0, bunny.x, 0.0)
+        assertFalse(bunny.carried)
+    }
 }
 
 /** Just enough JSON for golden.json. */

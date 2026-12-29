@@ -130,6 +130,8 @@
     <string name="peek_help">Android asks you to allow Phone Pet to appear on top of other apps. Turn that switch on and come back.</string>
     <string name="peek_turn_on">Turn on</string>
     <string name="peek_turn_off">Turn off</string>
+    <string name="peek_left">left today</string>
+    <string name="peek_over">too much</string>
     <string name="peek_channel">Peeking in</string>
     <string name="peek_notice">Your pet is peeking in</string>
     <string name="peek_notice_more">Tap to open Phone Pet, where you can turn it off.</string>

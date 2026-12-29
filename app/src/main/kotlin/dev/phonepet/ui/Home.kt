@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +28,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +45,11 @@ import dev.phonepet.health.Reading
 import dev.phonepet.health.Unknown
 import dev.phonepet.pets.Outfit
 
+private val PET_HEIGHT = 300.dp
+
+/** Under the pet. See-through, so it fits every ground. */
+val SHADOW = Color(0x2E10182F)
+
 @Composable
 fun HomePage(
     reading: Reading?,
@@ -47,6 +57,8 @@ fun HomePage(
     outfit: Outfit,
     newPresent: Boolean,
     peek: Boolean,
+    motion: Motion?,
+    hour: Float,
     now: Long,
     clock: (Long) -> String,
     appsPicked: Int,
@@ -65,18 +77,22 @@ fun HomePage(
         Modifier.fillMaxSize().background(Look.background).then(if (pet == null) Modifier else Modifier.watchedBy(pet)),
         Alignment.TopCenter,
     ) {
+        val scroll = rememberScrollState()
+        val floor = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 16.dp + PET_HEIGHT * PetState.FLOOR
+        if (reading != null) Scene(hour, mood(reading), motion, floor, Look.background, Modifier.graphicsLayer { translationY = -scroll.value.toFloat() })
         Column(
             // The room for the status bar is inside the scrolling part, so a jump is never cut off.
-            Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 16.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(scroll).safeDrawingPadding().padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(290.dp)) {
+            Box(Modifier.fillMaxWidth().height(PET_HEIGHT)) {
                 if (pet != null && reading != null) {
-                    Pet(pet, stringResource(R.string.pet_description, feeling(reading).text()), Modifier.fillMaxSize())
+                    Pet(pet, stringResource(R.string.pet_description, feeling(reading).text()), Modifier.fillMaxSize(), SHADOW, motion)
                 }
             }
             if (reading != null) {
+                Spacer(Modifier.height(34.dp))
                 Headline(reading, onAccess, onApps)
                 Spacer(Modifier.height(24.dp))
                 if (reading is Reading.Known) {
@@ -171,7 +187,7 @@ private fun Today(reading: Reading.Known, now: Long, clock: (Long) -> String) {
     }
 }
 
-private fun DrawScope.bar(from: Float, to: Float, height: Float, color: androidx.compose.ui.graphics.Color) = drawRoundRect(
+private fun DrawScope.bar(from: Float, to: Float, height: Float, color: Color) = drawRoundRect(
     color, Offset(from, (size.height - height) / 2), Size(to - from, height),
     CornerRadius(minOf(height, to - from) / 2),
 )
