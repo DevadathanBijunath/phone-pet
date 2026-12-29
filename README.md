@@ -58,6 +58,7 @@ The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the 
 | Usage access | To see which apps are open and for how long. Needed. |
 | Appear on top | Only for the timer in your apps and for telling you that your time is up. Off until you turn it on. |
 | Microphone | Only for Talk. Asked the first time you tap it. What it hears is played back and forgotten, never saved. |
+| Run in the background and start with the phone | Only for the timer in your apps. Android gives these without asking, and they are not used while the timer is off. |
 
 It has no internet permission, and it cannot see what is on your screen. Your choices and one short note a day are saved on your phone and nowhere else. Uninstalling the app deletes them.
 
