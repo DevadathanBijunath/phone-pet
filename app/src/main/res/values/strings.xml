@@ -77,6 +77,63 @@
     <string name="pet_hello">Say hello</string>
     <string name="pet_description">Your pet: %1$s</string>
 
+    <string name="setting_pet">My pet</string>
+    <string name="setting_week">My week</string>
+    <string name="setting_peek">Peek in while I scroll</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="present_title">A present! Your pet got something to wear.</string>
+    <string name="present_look">Have a look</string>
+
+    <!-- My pet -->
+    <string name="pet_animal">Animal</string>
+    <string name="pet_colour">Colour</string>
+    <string name="pet_wear">Things to wear</string>
+    <string name="wear_nothing">Nothing</string>
+    <string name="wear_scarf">Scarf</string>
+    <string name="wear_flower">Flower</string>
+    <string name="wear_glasses">Glasses</string>
+    <string name="wear_bow">Bow</string>
+    <string name="wear_beanie">Beanie</string>
+    <string name="wear_crown">Crown</string>
+    <string name="wear_promise">A day within your limit is a good day. A bad day takes nothing away.</string>
+    <plurals name="good_days_so_far">
+        <item quantity="one">%1$d good day so far</item>
+        <item quantity="other">%1$d good days so far</item>
+    </plurals>
+    <plurals name="good_days_left">
+        <item quantity="one">%1$d day to go</item>
+        <item quantity="other">%1$d days to go</item>
+    </plurals>
+
+    <!-- My week -->
+    <string name="week_title">My week</string>
+    <string name="week_picture_title">My pet’s week</string>
+    <string name="week_share">Share picture</string>
+    <string name="week_note">The picture shows your time but never which apps. A day is empty when your phone has no record of it.</string>
+    <string name="week_so_far">%1$s so far</string>
+    <string name="week_empty">no note</string>
+    <plurals name="week_good">
+        <item quantity="one">%1$d\ngood day</item>
+        <item quantity="other">%1$d\ngood days</item>
+    </plurals>
+
+    <!-- Peek -->
+    <string name="peek_title">Peek in while I scroll</string>
+    <string name="peek_body">I lean in from the edge of the apps you picked and look at you for a few seconds. The more tired I get, the more often I come.</string>
+    <string name="peek_touch_title">Touch me</string>
+    <string name="peek_touch">Tap me to say hello. Push me to the right and I go away for longer.</string>
+    <string name="peek_see_title">What I can see</string>
+    <string name="peek_see">Only which app is open. Not what is on your screen.</string>
+    <string name="peek_battery_title">Battery</string>
+    <string name="peek_battery">I check every few seconds while the screen is on, so I use a little battery. When the screen is off I do nothing.</string>
+    <string name="peek_help">Android asks you to allow Phone Pet to appear on top of other apps. Turn that switch on and come back.</string>
+    <string name="peek_turn_on">Turn on</string>
+    <string name="peek_turn_off">Turn off</string>
+    <string name="peek_channel">Peeking in</string>
+    <string name="peek_notice">Your pet is peeking in</string>
+    <string name="peek_notice_more">Tap to open Phone Pet, where you can turn it off.</string>
+
     <!-- About -->
     <string name="about_title">How I work</string>
     <string name="about_feel_title">How I feel</string>
@@ -86,7 +143,7 @@
     <string name="about_widget_title">The home screen widget</string>
     <string name="about_widget">It updates about every 15 minutes, and Android may make it wait longer to save battery. The time on it tells you how old it is. Tap that time to update it now.</string>
     <string name="about_private_title">Your privacy</string>
-    <string name="about_private">I use your phone’s own record of app time and only show it to you. There is no internet permission, no account, no ads and no tracking.</string>
+    <string name="about_private">I use your phone’s own record of app time and only show it to you. I keep one short note a day for the diary, only on this phone. There is no internet permission, no account, no ads and no tracking.</string>
     <string name="back">Back</string>
 
     <!-- Widget -->

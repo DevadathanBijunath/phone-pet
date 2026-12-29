@@ -3,8 +3,12 @@ package dev.phonepet.data
 import android.content.Context
 import androidx.core.content.edit
 import dev.phonepet.bunny.Mood
+import dev.phonepet.pets.Outfit
+import dev.phonepet.pets.Wear
+import dev.phonepet.pets.petCalled
+import java.time.LocalDate
 
-/** What the person picked, and the last mood they saw. This is all the app ever saves. */
+/** What the person picked, the last mood they saw and the diary. This is all the app ever saves. */
 class Choices(context: Context) {
     private val store = context.applicationContext.getSharedPreferences("choices", Context.MODE_PRIVATE)
 
@@ -24,6 +28,37 @@ class Choices(context: Context) {
     var lastMood: Mood?
         get() = store.getString("last_mood", null)?.let { name -> Mood.entries.find { it.name == name } }
         set(value) = store.edit { putString("last_mood", value?.name) }
+
+    var outfit: Outfit
+        get() {
+            val species = petCalled(store.getString("pet", null))
+            val coat = species.coats.find { it.name == store.getString("coat", null) } ?: species.coats.first()
+            return Outfit(species, coat, Wear.called(store.getString("wear", null)))
+        }
+        set(value) = store.edit {
+            putString("pet", value.species.id)
+            putString("coat", value.coat.name)
+            putString("wear", value.wear?.name)
+        }
+
+    /** How many presents the person has already looked at. */
+    var presentsSeen: Int
+        get() = store.getInt("presents_seen", 0)
+        set(value) = store.edit { putInt("presents_seen", value) }
+
+    /** Peek in over the picked apps. */
+    var peek: Boolean
+        get() = store.getBoolean("peek", false)
+        set(value) = store.edit { putBoolean("peek", value) }
+
+    var diary: String
+        get() = store.getString("diary", null).orEmpty()
+        set(value) = store.edit { putString("diary", value) }
+
+    /** The diary starts here. Days before the app was set up do not count. */
+    var firstDay: LocalDate?
+        get() = store.getString("first_day", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        set(value) = store.edit { putString("first_day", value?.toString()) }
 
     private companion object {
         const val DEFAULT_LIMIT = 60

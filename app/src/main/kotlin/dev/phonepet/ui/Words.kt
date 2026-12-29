@@ -1,6 +1,5 @@
 package dev.phonepet.ui
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import dev.phonepet.R
 import dev.phonepet.bunny.Mood
@@ -10,15 +9,17 @@ import dev.phonepet.health.Reading
 import dev.phonepet.health.Unknown
 
 fun mood(reading: Reading): Mood = when (reading) {
-    is Reading.Known -> when (reading.state) {
-        PetState.HEALTHY -> Mood.HEALTHY
-        PetState.TIRED -> Mood.TIRED
-        PetState.SICK -> Mood.SICK
-        PetState.VERY_SICK -> Mood.VERY_SICK
-        PetState.SLEEPING -> Mood.SLEEPING
-    }
+    is Reading.Known -> mood(reading.state)
     // Napping: we have nothing to say about its health.
     is Reading.NotSure -> Mood.SLEEPING
+}
+
+fun mood(state: PetState): Mood = when (state) {
+    PetState.HEALTHY -> Mood.HEALTHY
+    PetState.TIRED -> Mood.TIRED
+    PetState.SICK -> Mood.SICK
+    PetState.VERY_SICK -> Mood.VERY_SICK
+    PetState.SLEEPING -> Mood.SLEEPING
 }
 
 /** A sentence from strings.xml, not yet turned into text. The app and the widget both use these. */
@@ -35,16 +36,6 @@ fun duration(minutes: Long): Words {
         rest == 0 -> Words(R.string.hours, hours)
         else -> Words(R.string.hours_minutes, hours, rest)
     }
-}
-
-/** A still picture, for the widget. */
-@DrawableRes
-fun petPicture(mood: Mood): Int = when (mood) {
-    Mood.HEALTHY -> R.drawable.pet_healthy
-    Mood.TIRED -> R.drawable.pet_tired
-    Mood.SICK -> R.drawable.pet_sick
-    Mood.VERY_SICK -> R.drawable.pet_very_sick
-    Mood.SLEEPING -> R.drawable.pet_sleeping
 }
 
 fun feeling(reading: Reading): Words = Words(

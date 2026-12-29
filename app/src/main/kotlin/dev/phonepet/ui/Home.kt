@@ -38,11 +38,15 @@ import dev.phonepet.bunny.Mood
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
 import dev.phonepet.health.Unknown
+import dev.phonepet.pets.Outfit
 
 @Composable
 fun HomePage(
     reading: Reading?,
     lastMood: Mood?,
+    outfit: Outfit,
+    newPresent: Boolean,
+    peek: Boolean,
     now: Long,
     clock: (Long) -> String,
     appsPicked: Int,
@@ -50,10 +54,13 @@ fun HomePage(
     onAccess: () -> Unit,
     onApps: () -> Unit,
     onLimit: () -> Unit,
+    onPet: () -> Unit,
+    onWeek: () -> Unit,
+    onPeek: () -> Unit,
     onAbout: () -> Unit,
 ) {
     // Until the first reading arrives, keep the space but claim nothing.
-    val pet = if (reading == null) null else mood(reading).let { rememberPet(it, lastMood ?: it) }
+    val pet = if (reading == null) null else mood(reading).let { rememberPet(it, outfit, lastMood ?: it) }
     Box(
         Modifier.fillMaxSize().background(Look.background).then(if (pet == null) Modifier else Modifier.watchedBy(pet)),
         Alignment.TopCenter,
@@ -77,9 +84,22 @@ fun HomePage(
                     Spacer(Modifier.height(12.dp))
                 }
             }
+            if (newPresent) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Look.ground).padding(20.dp),
+                    Arrangement.spacedBy(14.dp),
+                ) {
+                    Say(stringResource(R.string.present_title), Look.label)
+                    BigButton(stringResource(R.string.present_look), onPet)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(Look.ground)) {
                 Setting(stringResource(R.string.setting_apps), pluralStringResource(R.plurals.apps_picked, appsPicked, appsPicked), onApps)
                 Setting(stringResource(R.string.setting_limit), duration(limitMinutes.toLong()).text(), onLimit)
+                Setting(stringResource(R.string.setting_pet), outfit.species.name, onPet)
+                Setting(stringResource(R.string.setting_week), "", onWeek)
+                Setting(stringResource(R.string.setting_peek), stringResource(if (peek) R.string.on else R.string.off), onPeek)
                 Setting(stringResource(R.string.setting_about), "", onAbout)
             }
             Spacer(Modifier.height(24.dp))

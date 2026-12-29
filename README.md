@@ -1,15 +1,21 @@
 # Phone Pet
 
-![The pet in five states](docs/pet.png)
+![A pencil-drawn bunny waves, gets sleepy, gets sick under a blanket, and then jumps for joy](docs/pet.gif)
 
 A small bunny that lives on your phone. You pick the apps you scroll too much and a daily limit. When you spend a long time in them, its ears droop and it gets sick. Take a break and it gets better.
 
 - **It always gets better.** No dying, no points to lose, no telling off.
 - **It lives on your home screen.** A widget shows the pet and the time you have left.
+- **It peeks in while you scroll.** Turn it on, and the pet leans in from the edge of the apps you picked for a few seconds. The more tired it is, the more often it comes. Tap it to say hello, or push it away.
+- **It keeps a diary.** Your week as one small picture you can share. It never shows which apps you used.
+- **It gets presents.** A scarf, a flower, a crown: one for every few good days. A bad day takes nothing away.
+- **It can be your own.** Pick a bunny, a cat or a frog, or [make a new pet](docs/make-a-pet.md).
 - **It is private.** The app has no internet permission, so it cannot send anything anywhere. No account, no ads, no tracking.
 - **It is honest.** If it cannot see your app time, it says so instead of guessing.
 
 For Android 8.0 and newer.
+
+![Bunny, cat and frog in all their moods](docs/pets.png)
 
 ## How the pet feels
 
@@ -29,7 +35,16 @@ The rules are in [`PetHealth.kt`](health/src/main/kotlin/dev/phonepet/health/Pet
 
 The bunny is not a video or a set of pictures. Its body is a handful of springs and each ear is a chain of six joints, so ears swing by themselves when it jumps and fold when it lands. Tap it to boop it, pull it and let go, or move a finger around and it watches. If you turned animations off in Android's settings, it stays calm: no idle movements and no wobbling lines.
 
-The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the pencil drawing in [`BunnyPainter.kt`](app/src/main/kotlin/dev/phonepet/ui/BunnyPainter.kt). The tests compare 68 exact poses.
+The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the pencil drawing in [`PetPainter.kt`](app/src/main/kotlin/dev/phonepet/ui/PetPainter.kt). The tests compare 68 exact poses.
+
+## What it asks for
+
+| Permission | Why |
+|---|---|
+| Usage access | To see which apps are open and for how long. Needed. |
+| Appear on top | Only for peeking in. Off until you turn it on. |
+
+It has no internet permission, and it cannot see what is on your screen. Your choices and one short note a day are saved on your phone and nowhere else. Uninstalling the app deletes them.
 
 ## Build it
 
@@ -58,13 +73,15 @@ Run the tests and checks:
 |---|---|
 | `health/` | The pet's rules and their tests. Plain Kotlin, no Android. |
 | `app/` | The screens, the widget, and the code that reads app time. |
-| `bunny/` | How the pet moves, and its tests. Plain Kotlin, no Android. |
+| `bunny/` | How the pets move and what they look like, with tests. Plain Kotlin, no Android. |
 | `docs/` | Pictures for this page. |
 
 ## Good to know
 
 - **The widget is not live.** It asks to update every 15 minutes, the shortest gap Android allows. Android may wait longer, for example when the battery is low or the phone is asleep. The widget shows the time of its last update; tap that time to update it.
 - **Usage access** is switched on by hand in Android settings. If you installed the APK yourself, newer Android versions may first ask you to "Allow restricted settings" on the app's info page.
+- **Peeking in uses some battery.** It checks which app is open every few seconds while the screen is on, and does nothing while it is off. Android shows a small notification while it is on.
+- **The diary can have gaps.** Android forgets the details after a few days, so a day is only written down if the widget or the app ran soon after.
 - **Picture-in-picture video** is not counted, because Android reports the app as paused.
 - Android keeps detailed app history for only a few days. The pet needs just today and yesterday.
 

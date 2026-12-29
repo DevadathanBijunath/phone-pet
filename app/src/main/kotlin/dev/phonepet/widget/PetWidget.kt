@@ -10,6 +10,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
@@ -19,6 +20,7 @@ import android.widget.RemoteViews
 import dev.phonepet.MainActivity
 import dev.phonepet.R
 import dev.phonepet.data.Choices
+import dev.phonepet.data.DayNotes
 import dev.phonepet.data.PhoneUsage
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
@@ -83,9 +85,11 @@ class PetWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, PetWidget::class.java))
             if (ids.isEmpty()) return
             val now = System.currentTimeMillis()
-            val reading = PhoneUsage(context).readPet(Choices(context), now)
-            val small = views(context, R.layout.widget_small, reading, now)
-            val wide = views(context, R.layout.widget_wide, reading, now)
+            val choices = Choices(context)
+            val reading = PhoneUsage(context).readPet(choices, now)
+            val picture = petPicture(choices.outfit, mood(reading), PICTURE)
+            val small = views(context, R.layout.widget_small, reading, picture, now)
+            val wide = views(context, R.layout.widget_wide, reading, picture, now)
             for (id in ids) {
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     RemoteViews(mapOf(SizeF(100f, 100f) to small, SizeF(WIDE_FROM.toFloat(), 80f) to wide))
@@ -97,7 +101,7 @@ class PetWidget : AppWidgetProvider() {
             }
         }
 
-        private fun views(context: Context, layout: Int, reading: Reading, now: Long): RemoteViews {
+        private fun views(context: Context, layout: Int, reading: Reading, picture: Bitmap, now: Long): RemoteViews {
             fun text(words: Words): String =
                 context.getString(words.id, *words.parts.map { if (it is Words) text(it) else it }.toTypedArray())
 
@@ -112,7 +116,7 @@ class PetWidget : AppWidgetProvider() {
             val leftText = text(left)
             val feelingText = text(feeling(reading))
             return RemoteViews(context.packageName, layout).apply {
-                setImageViewResource(R.id.pet, petPicture(mood(reading)))
+                setImageViewBitmap(R.id.pet, picture)
                 setTextViewText(R.id.time_left, leftText)
                 setTextViewText(R.id.as_of, context.getString(R.string.widget_as_of, time))
                 setContentDescription(R.id.as_of, context.getString(R.string.widget_refresh, time))
@@ -135,6 +139,7 @@ class PetWidget : AppWidgetProvider() {
         }
 
         private const val WIDE_FROM = 200
+        private const val PICTURE = 400
     }
 }
 
@@ -144,7 +149,11 @@ class PetWidget : AppWidgetProvider() {
  */
 class WidgetRefreshJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        PetWidget.refreshSoon(this) { jobFinished(params, false) }
+        PetWidget.refreshSoon(this) {
+            // A good moment to write yesterday in the diary, before Android forgets it.
+            DayNotes(this).update()
+            jobFinished(params, false)
+        }
         return true
     }
 

@@ -2,6 +2,7 @@ package dev.phonepet
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -15,13 +16,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -29,29 +34,46 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.phonepet.data.Choices
+import dev.phonepet.data.DayNotes
 import dev.phonepet.data.PhoneUsage
+import dev.phonepet.health.DayNote
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
 import dev.phonepet.health.Unknown
+import dev.phonepet.peek.PeekService
+import dev.phonepet.pets.Outfit
+import dev.phonepet.pets.Wear
 import dev.phonepet.ui.AboutPage
 import dev.phonepet.ui.AccessPage
 import dev.phonepet.ui.AppChoice
 import dev.phonepet.ui.AppsPage
 import dev.phonepet.ui.HomePage
 import dev.phonepet.ui.LimitPage
+import dev.phonepet.ui.PeekPage
+import dev.phonepet.ui.PetPage
+import dev.phonepet.ui.WeekPage
 import dev.phonepet.ui.WelcomePage
+import dev.phonepet.ui.duration
 import dev.phonepet.ui.mood
+import dev.phonepet.ui.text
+import dev.phonepet.week.WeekDay
+import dev.phonepet.week.shareIntent
+import dev.phonepet.week.weekPicture
 import dev.phonepet.widget.PetWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Date
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { PhonePetApp(::openUsageAccess) }
+        setContent { PhonePetApp(::openUsageAccess, ::openOverlaySwitch) }
+        PeekService.update(this)
     }
 
     private fun openUsageAccess() {
@@ -67,12 +89,20 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun openOverlaySwitch() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
 }
 
-private enum class Screen { WELCOME, ACCESS, APPS, LIMIT, HOME, ABOUT }
+private enum class Screen { WELCOME, ACCESS, APPS, LIMIT, HOME, PET, WEEK, PEEK, ABOUT }
 
 @Composable
-private fun PhonePetApp(openUsageAccess: () -> Unit) {
+private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Unit) {
     val context = LocalContext.current
     val choices = remember { Choices(context) }
     val usage = remember { PhoneUsage(context.applicationContext) }
@@ -84,15 +114,27 @@ private fun PhonePetApp(openUsageAccess: () -> Unit) {
     var reading by remember { mutableStateOf<Reading?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var apps by remember { mutableStateOf<List<AppChoice>?>(null) }
+    var outfit by remember { mutableStateOf(choices.outfit) }
+    var notes by remember { mutableStateOf<List<DayNote>?>(null) }
+    var presentsSeen by remember { mutableIntStateOf(choices.presentsSeen) }
+    var peek by remember { mutableStateOf(choices.peek && PeekService.allowed(context)) }
+    var turningPeekOn by rememberSaveable { mutableStateOf(false) }
+    val goodDays = notes.orEmpty().count { it.good }
 
     // Read again whenever the app comes to the front or a choice changes, then once a minute.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, picked, limit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Back from the settings page with the switch on.
+            if (turningPeekOn && PeekService.allowed(context)) choices.peek = true
+            turningPeekOn = false
+            peek = choices.peek && PeekService.allowed(context)
+            PeekService.update(context)
             while (true) {
                 val time = System.currentTimeMillis()
                 reading = withContext(Dispatchers.IO) { usage.readPet(choices, time) }
                 now = time
+                notes = withContext(Dispatchers.IO) { DayNotes(context).update() }
                 if (screen == Screen.ACCESS && withContext(Dispatchers.IO) { usage.hasAccess() }) {
                     screen = if (setUp) Screen.HOME else Screen.APPS
                 }
@@ -155,14 +197,93 @@ private fun PhonePetApp(openUsageAccess: () -> Unit) {
             },
         )
         Screen.HOME -> HomePage(
-            reading, lastMood, now, { clockFormat.format(Date(it)) }, picked.size, limit,
+            reading, lastMood, outfit, Wear.earned(goodDays).size > presentsSeen, peek, now, { clockFormat.format(Date(it)) }, picked.size, limit,
             onAccess = { screen = Screen.ACCESS },
             onApps = { screen = Screen.APPS },
             onLimit = { screen = Screen.LIMIT },
+            onPet = { screen = Screen.PET },
+            onWeek = { screen = Screen.WEEK },
+            onPeek = { screen = Screen.PEEK },
             onAbout = { screen = Screen.ABOUT },
+        )
+        Screen.PET -> {
+            LaunchedEffect(goodDays) {
+                presentsSeen = maxOf(presentsSeen, Wear.earned(goodDays).size)
+                choices.presentsSeen = presentsSeen
+            }
+            PetPage(
+                outfit, goodDays,
+                onChange = {
+                    outfit = it
+                    choices.outfit = it
+                    PetWidget.refreshSoon(context)
+                },
+                onDone = { screen = Screen.HOME },
+            )
+        }
+        Screen.WEEK -> Week(outfit, notes, reading, onBack = { screen = Screen.HOME })
+        Screen.PEEK -> PeekPage(
+            peek,
+            onTurnOn = {
+                if (PeekService.allowed(context)) {
+                    choices.peek = true
+                    peek = true
+                    PeekService.update(context)
+                } else {
+                    turningPeekOn = true
+                    openOverlaySwitch()
+                }
+            },
+            onTurnOff = {
+                choices.peek = false
+                peek = false
+                PeekService.update(context)
+            },
+            onBack = { screen = Screen.HOME },
         )
         Screen.ABOUT -> AboutPage(onBack = { screen = Screen.HOME })
     }
+}
+
+/** The last seven days, today included. */
+@Composable
+private fun Week(outfit: Outfit, notes: List<DayNote>?, reading: Reading?, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val locale = LocalConfiguration.current.locales[0]
+    val today = LocalDate.now()
+    val dates = (6L downTo 0L).map(today::minusDays)
+    val byDate = notes.orEmpty().associateBy { it.date }
+    val known = reading as? Reading.Known
+    val days = dates.map { date ->
+        val name = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale)
+        val note = byDate[date]
+        when {
+            date == today && known != null ->
+                WeekDay(name, stringResource(R.string.week_so_far, duration(known.usedToday / PetHealth.MINUTE).text()), mood(known.condition))
+            note != null -> WeekDay(name, duration(note.usedMinutes.toLong()).text(), mood(note.mood))
+            else -> WeekDay(name, stringResource(R.string.week_empty), null)
+        }
+    }
+    val good = dates.count { byDate[it]?.good == true }
+    val summary = pluralStringResource(R.plurals.week_good, good, good)
+    val title = stringResource(R.string.week_picture_title)
+    val name = stringResource(R.string.app_name)
+    val range = remember(today, locale) {
+        val format = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
+        "${dates.first().format(format)} – ${dates.last().format(format)}"
+    }
+    val picture by produceState<Bitmap?>(null, outfit, days.map { it.time to it.mood }) {
+        if (notes != null) value = withContext(Dispatchers.Default) { weekPicture(outfit, title, range, days, summary, name) }
+    }
+    WeekPage(
+        picture?.asImageBitmap(),
+        days.joinToString { "${it.name}: ${it.time}" },
+        onShare = {
+            picture?.let { scope.launch { context.startActivity(withContext(Dispatchers.IO) { shareIntent(context, it) }) } }
+        },
+        onBack,
+    )
 }
 
 private fun Reading?.lacksAccess() =

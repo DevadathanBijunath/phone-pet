@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.phonepet.R
 import dev.phonepet.bunny.Mood
+import dev.phonepet.pets.Outfit
 
 /** One page: content that scrolls, with its buttons always in reach at the bottom. */
 @Composable
@@ -73,7 +74,7 @@ fun Page(buttons: @Composable ColumnScope.() -> Unit, content: @Composable Colum
 fun WelcomePage(onStart: () -> Unit) = Page(
     buttons = { BigButton(stringResource(R.string.start), onStart) },
 ) {
-    Pet(rememberPet(Mood.HEALTHY), stringResource(R.string.app_name), Modifier.fillMaxWidth().height(300.dp))
+    Pet(rememberPet(Mood.HEALTHY, Outfit()), stringResource(R.string.app_name), Modifier.fillMaxWidth().height(300.dp))
     Spacer(Modifier.height(16.dp))
     Title(stringResource(R.string.welcome_title))
     Spacer(Modifier.height(12.dp))
@@ -104,7 +105,7 @@ fun AccessPage(onOpenSettings: () -> Unit, onLater: () -> Unit) = Page(
 }
 
 @Composable
-private fun Fact(title: Int, body: Int) = Column {
+internal fun Fact(title: Int, body: Int) = Column {
     Say(stringResource(title), Look.label.copy(fontWeight = FontWeight.Bold))
     Spacer(Modifier.height(2.dp))
     Say(stringResource(body), Look.body)

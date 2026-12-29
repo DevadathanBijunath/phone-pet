@@ -1,5 +1,6 @@
 package dev.phonepet.bunny
 
+import dev.phonepet.pets.Ears
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -74,8 +75,14 @@ class Bit internal constructor(
     var t = 0.0
 }
 
-/** @param calm no idle movements, for people who turned animations off */
-class Bunny(mood: Mood, var calm: Boolean = false, private val random: () -> Double = Random.Default::nextDouble) {
+/** The body of every pet, not only the bunny. @param calm no idle movements, for people who turned animations off */
+class Bunny(
+    mood: Mood,
+    var calm: Boolean = false,
+    /** Other animals have shorter ears that fall less. */
+    private val earShape: Ears = NORMAL_EARS,
+    private val random: () -> Double = Random.Default::nextDouble,
+) {
     var t = 0.0
         private set
     /** Height above the floor. 0 is standing, negative is in the air. */
@@ -245,7 +252,7 @@ class Bunny(mood: Mood, var calm: Boolean = false, private val random: () -> Dou
     internal fun at(q: Double) = moveBefore <= q && moveTime > q
 
     private fun earTarget(e: Ear, i: Int) =
-        e.side * (if (e.side < 0) earL.v + bendL.v * i else earR.v + bendR.v * i)
+        e.side * earShape.droop * (if (e.side < 0) earL.v + bendL.v * i else earR.v + bendR.v * i)
 
     /** Moves time on. Long gaps are cut short so nothing flies apart after a pause. */
     fun step(seconds: Double) {
@@ -386,11 +393,11 @@ class Bunny(mood: Mood, var calm: Boolean = false, private val random: () -> Dou
     fun face(x: Double, y: Double, depth: Double, out: DoubleArray) =
         bend(x + lookX.v * 15 * depth, y + lookY.v * 9 * depth, out)
 
-    private fun earRoot(side: Int, out: DoubleArray) = bend(side * 55 + (if (side > 0) 3.0 else 0.0), -214.0, out)
+    private fun earRoot(side: Int, out: DoubleArray) = bend(side * earShape.x + (if (side > 0) 3.0 else 0.0), -214.0, out)
 
     /** The points along an ear, from the head to the tip: x in [xs], y in [ys], both of size [Ear.JOINTS] + 1. */
     fun earChain(e: Ear, xs: DoubleArray, ys: DoubleArray) {
-        val piece = Ear.PIECE * if (e.side < 0) 1.03 else .98
+        val piece = Ear.PIECE * earShape.length * if (e.side < 0) 1.03 else .98
         if (!e.placed) earRoot(e.side, e.root)
         xs[0] = e.root[0]
         ys[0] = e.root[1]
@@ -406,6 +413,7 @@ class Bunny(mood: Mood, var calm: Boolean = false, private val random: () -> Dou
         if (calm || mood == Mood.VERY_SICK) 0.0 else max(0.0, sin(t * 1.1)) * sin(t * 21) * 2.1 + twitch
 
     private companion object {
+        val NORMAL_EARS = Ears(length = 1.0, width = DoubleArray(Ear.JOINTS))
         const val MOST_KINK = .34
         const val TURN_AROUND = -105.0
     }

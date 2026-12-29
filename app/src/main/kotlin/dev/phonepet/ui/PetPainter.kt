@@ -17,6 +17,10 @@ import dev.phonepet.bunny.Ear
 import dev.phonepet.bunny.Mood
 import dev.phonepet.bunny.Mouth
 import dev.phonepet.bunny.Move
+import dev.phonepet.pets.Ears
+import dev.phonepet.pets.Outfit
+import dev.phonepet.pets.Tail
+import dev.phonepet.pets.Wear
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -26,17 +30,20 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Draws the bunny in the Pencil style: thin blue sketchy lines, with the colour slightly outside them.
+ * Draws a pet in the Pencil style: thin blue sketchy lines, with the colour slightly outside them.
  *
  * It runs up to 60 times a second, so it keeps and reuses all its lists and paths, and each pencil
  * line is one ribbon instead of dozens of short strokes. The hand-drawn wobble is worked out
  * once and only changes 7 times a second.
  */
-class BunnyPainter(triangles: Triangles? = null) {
+class PetPainter(private val outfit: Outfit = Outfit(), triangles: Triangles? = null) {
+    private val kind = outfit.species
     private val mesh = triangles?.let(::Mesh)
-    private val fur = Color(0xFFFFFFFF)
-    private val caramel = Color(0xFFF2A33C)
-    private val pink = Color(0xFFF58E84)
+    private val fur = solid(outfit.coat.fur)
+    private val second = solid(outfit.coat.second)
+    private val pink = solid(outfit.coat.pink)
+    private val white = Color.White
+    private val gold = Color(0xFFF7C948)
     private val pencil = Color(SOLID)
     private val cloth = Color(0xFFF0614F)
     private val ice = Color(0xFF86C5DD)
@@ -61,7 +68,7 @@ class BunnyPainter(triangles: Triangles? = null) {
     private fun path(): Path = paths[nextPath++ % PATHS].apply { rewind() }
 
     /**
-     * Draws with the floor under the bunny's middle at (0, 0). The caller places and scales the canvas.
+     * Draws with the floor under the pet's middle at (0, 0). The caller places and scales the canvas.
      * @param scale how many pixels one drawing unit is
      */
     fun DrawScope.draw(b: Bunny, floor: Color, scale: Float) {
@@ -74,25 +81,46 @@ class BunnyPainter(triangles: Triangles? = null) {
         val high = (1 + b.py / 260).coerceIn(.35, 1.0)
         oval(b.px.v + 4, 7.0, 172 * high * (1 + melt * .28), 13 * high, floor)
 
-        b.bend(148.0, -46.0, spot)
-        corners.oval(spot[0] + 6, spot[1], 25.0, 22.0)
-        shape(fur, 5)
+        when (kind.tail) {
+            Tail.PUFF -> {
+                b.bend(148.0, -46.0, spot)
+                corners.oval(spot[0] + 6, spot[1], 25.0, 22.0)
+                shape(fur, 5)
+            }
+            Tail.LONG -> longTail(b)
+            Tail.NONE -> Unit
+        }
+        if (kind.eyeBumps > 0) for (d in SIDES) {
+            b.face(d * kind.eyeX, kind.eyeY + 3, BUMP_DEPTH, spot)
+            corners.oval(spot[0], spot[1], kind.eyeBumps, kind.eyeBumps)
+            shape(fur, 9 + d)
+        }
 
         corners.clear()
-        for (i in BODY.indices step 2) corners.bent(b, BODY[i], BODY[i + 1])
+        for (i in kind.body.indices step 2) corners.bent(b, kind.body[i], kind.body[i + 1])
         body.smooth(corners, closed = true, 7)
         fill(body, fur, 0.0)
-        // The caramel patch round one eye runs up into the ear.
-        corners.clear()
-        for (i in PATCH.indices step 2) {
-            b.face(PATCH[i], PATCH[i + 1], .55, spot)
-            corners.add(spot[0], spot[1])
+        kind.patch?.let { patch ->
+            corners.clear()
+            for (i in patch.indices step 2) {
+                b.face(patch[i], patch[i + 1], .55, spot)
+                corners.add(spot[0], spot[1])
+            }
+            curve.smooth(corners, closed = true, 5)
+            fillInside(body, curve, second, SHIFT)
         }
-        curve.smooth(corners, closed = true, 5)
-        fillInside(body, curve, caramel, SHIFT)
         ink(body, 1, WIDTH, closed = true)
 
-        for (e in b.ears) ear(b, e)
+        kind.ears?.let { shape -> for (e in b.ears) ear(b, e, shape) }
+        if (kind.stripes.isNotEmpty()) {
+            mesh?.flush()
+            for (i in kind.stripes.indices step 4) {
+                b.face(kind.stripes[i], kind.stripes[i + 1], .55, spot)
+                val from = offset(spot[0], spot[1])
+                b.face(kind.stripes[i + 2], kind.stripes[i + 3], .55, spot)
+                drawLine(second, from, offset(spot[0], spot[1]), 8f, StrokeCap.Round)
+            }
+        }
 
         for (d in SIDES) {
             val kick = if (d > 0) b.foot.v else 0.0
@@ -106,6 +134,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         }
 
         face(b)
+        outfit.wear?.let { wear(b, it) }
         if (b.mood == Mood.SICK) blanket(b) else frontPaws(b)
         if (b.mood == Mood.VERY_SICK) iceBag(b)
 
@@ -114,7 +143,7 @@ class BunnyPainter(triangles: Triangles? = null) {
             val left = 1 - bit.t / bit.life
             val alpha = min(1.0, left * 1.6).toFloat()
             if (bit.dust) {
-                drawCircle(fur, (bit.radius * (.6 + bit.t * 2.2)).toFloat(), offset(bit.x + b.px.v, bit.y), alpha)
+                drawCircle(white, (bit.radius * (.6 + bit.t * 2.2)).toFloat(), offset(bit.x + b.px.v, bit.y), alpha)
             } else {
                 val d = hypot(bit.vx, bit.vy).takeIf { it > 0 } ?: 1.0
                 drawLine(
@@ -125,7 +154,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         }
     }
 
-    private fun DrawScope.ear(b: Bunny, e: Ear) {
+    private fun DrawScope.ear(b: Bunny, e: Ear, shape: Ears) {
         b.earChain(e, chainX, chainY)
         val n = Ear.JOINTS
         val wide = if (e.side < 0) .97 else 1.03
@@ -141,7 +170,7 @@ class BunnyPainter(triangles: Triangles? = null) {
                 val length = hypot(chainX[c] - chainX[a], chainY[c] - chainY[a]).takeIf { it > 0 } ?: 1.0
                 val nx = -(chainY[c] - chainY[a]) / length
                 val ny = (chainX[c] - chainX[a]) / length
-                val w = EAR_WIDTH[i] * wide
+                val w = shape.width[i] * wide
                 corners.add(chainX[i] + way * nx * w, chainY[i] + way * ny * w)
                 if (i > 0) {
                     val q = way * w * (if (i == 1) .3 else .5) - e.side * 4
@@ -155,9 +184,9 @@ class BunnyPainter(triangles: Triangles? = null) {
         }
         curve.smooth(corners, closed = false, 6)
         earLine.copy(curve)
-        b.bend(e.side * 55.0, -188.0, spot)
+        b.bend(e.side * shape.x, -188.0, spot)
         curve.add(spot[0], spot[1])
-        if (e.side > 0) fill(curve, caramel, SHIFT * .6) else fill(curve, fur, 0.0)
+        if (shape.bothSecond || (shape.rightIsSecond && e.side > 0)) fill(curve, second, SHIFT * .6) else fill(curve, fur, 0.0)
         curve.smooth(inside, closed = true, 4)
         fill(curve, pink, SHIFT * .6)
         ink(earLine, 20 + e.side, WIDTH)
@@ -167,7 +196,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         val lid = max(b.lid.v, b.blink).coerceIn(0.0, 1.0)
         val squint = b.squint.v.coerceIn(0.0, 1.0)
         for (d in SIDES) {
-            b.face(d * 63.0, -113.0, 1.0, spot)
+            b.face(d * kind.eyeX, kind.eyeY, if (kind.eyeBumps > 0) BUMP_DEPTH else 1.0, spot)
             val x = spot[0]
             val y = spot[1]
             when {
@@ -181,7 +210,7 @@ class BunnyPainter(triangles: Triangles? = null) {
                     mesh?.flush()
                     clipRect((x - 40).toFloat(), top.toFloat(), (x + 40).toFloat(), (top + 60).toFloat()) {
                         rotate(degrees(d * .06), offset(x, y)) { oval(x, y, EYE_W, EYE_H, pencil) }
-                        rotate(degrees(-.4), offset(x - 4, y - 6 + lid * 8)) { oval(x - 4, y - 6 + lid * 8, 3.6, 4.4, fur) }
+                        rotate(degrees(-.4), offset(x - 4, y - 6 + lid * 8)) { oval(x - 4, y - 6 + lid * 8, 3.6, 4.4, white) }
                     }
                     if (lid > .2) {
                         val sad = when (b.mood) {
@@ -195,7 +224,7 @@ class BunnyPainter(triangles: Triangles? = null) {
                 }
             }
             // Cheeks: two quick strokes.
-            b.face(d * 100.0, -86.0, .8, spot)
+            b.face(d * 100.0, kind.cheekY, .8, spot)
             mesh?.flush()
             for (k in SIDES) {
                 drawLine(
@@ -206,7 +235,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         }
 
         val twitch = b.noseTwitch()
-        b.face(0.0, -99 - twitch * .5, 1.35, spot)
+        b.face(0.0, kind.cheekY - 13 - twitch * .5, 1.35, spot)
         val x = spot[0]
         val y = spot[1]
         val low = y + 14
@@ -214,6 +243,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         val soft = THIN * .9
         when {
             open > .12 -> openMouth(x, low, open, b.mouth != Mouth.YAWN && open > .4)
+            b.mouth == Mouth.CAT && !kind.nose -> line(8, 80, THIN, x - 40, low - 12, x - 20, low + 1, x, low + 5, x + 20, low + 1, x + 40, low - 12)
             b.mouth == Mouth.CAT -> {
                 line(6, 80, soft, x, y + 5, x - 3, low + 1, x - 12, low + 3, x - 18, low - 3)
                 line(6, 81, soft, x, y + 5, x + 3, low + 1, x + 12, low + 3, x + 18, low - 4)
@@ -223,10 +253,16 @@ class BunnyPainter(triangles: Triangles? = null) {
             else -> line(6, 84, soft, x - 11, low + 3, x, low + 1, x + 11, low + 4)
         }
 
-        corners.set(x - 9, y - 5 - twitch, x, y - 7, x + 9, y - 5 - twitch, x + 1, y + 5)
-        curve.smooth(corners, closed = true, 4)
-        fill(curve, pink, 0.0)
-        ink(curve, 85, THIN * .6, closed = true)
+        if (kind.nose) {
+            corners.set(x - 9, y - 5 - twitch, x, y - 7, x + 9, y - 5 - twitch, x + 1, y + 5)
+            curve.smooth(corners, closed = true, 4)
+            fill(curve, pink, 0.0)
+            ink(curve, 85, THIN * .6, closed = true)
+        }
+        if (kind.whiskers) for (d in SIDES) for (k in SIDES) {
+            b.face(d * 92.0, kind.cheekY + 1 + k * 9, .9, spot)
+            line(4, 87 + d + k * 3, THIN * .6, spot[0] + d * 26, spot[1] - 1 + twitch * d, spot[0] + d * 62, spot[1] + k * 6 - 3)
+        }
 
         if (b.bubble > .05) {
             val r = 27 * b.bubble
@@ -248,7 +284,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         drawPath(hole, pencil)
         clipPath(hole) {
             oval(x, low + g * .95, w * .7, g * .42, pink)
-            if (teeth) drawRect(fur, offset(x - 5.5, low - 5), Size(11f, 12f))
+            if (teeth && kind.ears != null) drawRect(white, offset(x - 5.5, low - 5), Size(11f, 12f))
         }
     }
 
@@ -274,7 +310,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         mesh?.flush()
         for (i in DOTS.indices step 2) {
             place(DOTS[i], DOTS[i + 1])
-            drawCircle(fur, 5f, offset(spot[0], spot[1]))
+            drawCircle(white, 5f, offset(spot[0], spot[1]))
         }
     }
 
@@ -304,7 +340,7 @@ class BunnyPainter(triangles: Triangles? = null) {
     }
 
     private fun DrawScope.iceBag(b: Bunny) {
-        b.bend(-6.0, -252.0, spot)
+        b.bend(-6.0, kind.top - 2, spot)
         val x = spot[0]
         val y = spot[1] - (1 - b.prop.v) * 160
         val w = sin(b.t * 1.5) * 1.5 + b.lean.vel * 5
@@ -314,7 +350,90 @@ class BunnyPainter(triangles: Triangles? = null) {
         )
         shape(ice, 60)
         corners.oval(x + w * 1.6, y - 40, 15.0, 9.0)
-        shape(fur, 61, WIDTH * .8)
+        shape(white, 61, WIDTH * .8)
+    }
+
+    /** A tail that sways by itself and swings with the body. */
+    private fun DrawScope.longTail(b: Bunny) {
+        val sway = if (b.calm) 0.0 else sin(b.t * 1.3) * 7
+        val droop = b.melt.v * 46
+        corners.clear()
+        for (pass in 0..1) for (step in 0..3) {
+            val i = if (pass == 0) step else 3 - step
+            val lift = i / 3.0
+            b.bend(TAIL[i * 2] + (sway - b.lean.vel * 6) * lift, TAIL[i * 2 + 1] + droop * lift, spot)
+            val w = (if (pass == 0) -1 else 1) * (15 - i)
+            // The tail runs mostly sideways first and then up.
+            corners.add(spot[0] + w * (if (i < 1) .2 else 1.0), spot[1] + w * (if (i < 1) 1.0 else if (i < 2) .8 else -.1))
+        }
+        shape(fur, 5)
+    }
+
+    private fun DrawScope.wear(b: Bunny, wear: Wear) {
+        // The ice bag needs the head and the blanket covers the neck.
+        if (wear.onHead && b.mood == Mood.VERY_SICK) return
+        if (wear == Wear.SCARF && b.mood == Mood.SICK) return
+        if (wear.onHead) b.bend(if (wear == Wear.FLOWER) -52.0 else 0.0, kind.top + if (wear == Wear.FLOWER) 26 else 4, spot)
+        val x = spot[0]
+        val y = spot[1]
+        when (wear) {
+            Wear.SCARF -> {
+                corners.bentAll(b, SCARF_END)
+                shape(cloth, 90)
+                corners.bentAll(b, SCARF)
+                shape(cloth, 92)
+            }
+            Wear.FLOWER -> {
+                for (i in 0 until 5) {
+                    val a = i * 2 * PI / 5 - PI / 2
+                    corners.oval(x + cos(a) * 15, y + sin(a) * 15, 12.0, 9.5, a)
+                    shape(if (outfit.coat.fur == 0xFFFFFF) pink else white, 94 + i, WIDTH * .7)
+                }
+                corners.oval(x, y, 8.0, 8.0)
+                shape(gold, 99, WIDTH * .7)
+            }
+            Wear.GLASSES -> {
+                val depth = if (kind.eyeBumps > 0) BUMP_DEPTH else 1.0
+                for (d in SIDES) {
+                    b.face(d * kind.eyeX, kind.eyeY, depth, spot)
+                    corners.oval(spot[0], spot[1], 30.0, 28.0)
+                    curve.smooth(corners, closed = true, 5)
+                    ink(curve, 101 + d, WIDTH * 1.1, closed = true)
+                }
+                b.face(-kind.eyeX + 30, kind.eyeY - 3, depth, spot)
+                val left = spot[0]
+                val high = spot[1]
+                b.face(kind.eyeX - 30, kind.eyeY - 3, depth, spot)
+                line(6, 103, WIDTH, left, high, (left + spot[0]) / 2, (high + spot[1]) / 2 - 7, spot[0], spot[1])
+            }
+            Wear.BOW -> {
+                for (d in SIDES) {
+                    corners.set(x + d * 4, y - 8, x + d * 24, y - 27, x + d * 40, y - 24, x + d * 41, y + 2, x + d * 25, y + 5)
+                    shape(cloth, 105 + d)
+                }
+                corners.oval(x, y - 9, 10.0, 11.0)
+                shape(cloth, 108)
+            }
+            Wear.BEANIE -> {
+                corners.set(x - 48, y - 2, x - 42, y - 38, x, y - 58, x + 42, y - 38, x + 48, y - 2, x, y + 4)
+                shape(ice, 110)
+                corners.set(x - 50, y - 14, x, y - 9, x + 50, y - 14, x + 52, y + 4, x, y + 11, x - 52, y + 4)
+                shape(white, 111)
+                corners.oval(x + b.lean.vel * 5, y - 62, 13.0, 12.0)
+                shape(white, 112)
+            }
+            Wear.CROWN -> {
+                corners.set(x - 36, y + 2, x - 42, y - 36, x - 20, y - 18, x, y - 44, x + 20, y - 18, x + 42, y - 36, x + 36, y + 2, x, y + 8)
+                curve.straight(corners)
+                fill(curve, gold, SHIFT * .7)
+                ink(curve, 114, WIDTH, closed = true)
+            }
+        }
+    }
+
+    private fun Points.bentAll(b: Bunny, shape: DoubleArray) {
+        clear()
+        for (i in shape.indices step 2) bent(b, shape[i], shape[i + 1])
     }
 
     // The few ways a mark is made.
@@ -423,7 +542,7 @@ class BunnyPainter(triangles: Triangles? = null) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val WIDTH = 3.6
         const val THIN = WIDTH * .82
         const val SHIFT = 7.0
@@ -432,20 +551,20 @@ class BunnyPainter(triangles: Triangles? = null) {
         const val EYE_H = 16.5
         const val MOST_POINTS = 128
         const val PATHS = 64
+        const val BUMP_DEPTH = .5
+
+        fun solid(rgb: Int) = Color(0xFF000000.toInt() or rgb)
 
         const val SOLID = 0xFF2B3C78.toInt()
 
         val SIDES = intArrayOf(-1, 1)
-        val EAR_WIDTH = doubleArrayOf(21.0, 27.0, 31.0, 31.0, 27.0, 19.0)
         val ARM = Stroke(30f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val ARM_EDGE = Stroke((30 + WIDTH * 1.9).toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val BODY = doubleArrayOf(
-            3.0, -250.0, 56.0, -239.0, 101.0, -203.0, 131.0, -146.0, 150.0, -78.0, 139.0, -20.0, 66.0, .0,
-            -60.0, .0, -141.0, -18.0, -153.0, -76.0, -133.0, -143.0, -104.0, -201.0, -55.0, -240.0,
+        val TAIL = doubleArrayOf(126.0, -24.0, 178.0, -34.0, 200.0, -78.0, 182.0, -122.0)
+        val SCARF = doubleArrayOf(
+            -148.0, -88.0, -64.0, -62.0, 36.0, -60.0, 142.0, -88.0, 153.0, -62.0, 112.0, -44.0, 40.0, -32.0, -62.0, -34.0, -156.0, -62.0,
         )
-        val PATCH = doubleArrayOf(
-            36.0, -250.0, 32.0, -190.0, 27.0, -140.0, 40.0, -100.0, 76.0, -84.0, 112.0, -100.0, 128.0, -140.0, 150.0, -180.0, 110.0, -250.0,
-        )
+        val SCARF_END = doubleArrayOf(72.0, -52.0, 108.0, -56.0, 118.0, -18.0, 108.0, 2.0, 82.0, 0.0, 74.0, -20.0)
         val BLANKET = doubleArrayOf(
             -146.0, -112.0, -96.0, -84.0, -30.0, -64.0, 34.0, -62.0, 98.0, -80.0, 144.0, -112.0,
             172.0, -62.0, 168.0, -8.0, 60.0, 6.0, -60.0, 6.0, -168.0, -8.0, -172.0, -60.0,
@@ -488,7 +607,7 @@ class BunnyPainter(triangles: Triangles? = null) {
 }
 
 /** A list of points that is filled again and again without making new objects. */
-private class Points(most: Int) {
+internal class Points(most: Int) {
     val x = FloatArray(most)
     val y = FloatArray(most)
     var n = 0
@@ -562,6 +681,10 @@ private class Points(most: Int) {
             }
             last = here
         }
+        if (length == shape.n) {
+            copy(shape)
+            return true
+        }
         if (start < 0) return false
         val m = shape.n
         val a = (start - 1 + m) % m
@@ -616,6 +739,15 @@ private class Points(most: Int) {
         if (!closed) {
             x[n] = p.x[m - 1]
             y[n++] = p.y[m - 1]
+        }
+    }
+
+    /** Straight sides, with a few points on each so the pencil still wobbles. */
+    fun straight(p: Points) {
+        clear()
+        for (i in 0 until p.n) {
+            val c = (i + 1) % p.n
+            for (j in 0 until 5) add((p.x[i] + (p.x[c] - p.x[i]) * j / 5).toDouble(), (p.y[i] + (p.y[c] - p.y[i]) * j / 5).toDouble())
         }
     }
 

@@ -31,13 +31,14 @@ import androidx.compose.ui.res.stringResource
 import dev.phonepet.R
 import dev.phonepet.bunny.Bunny
 import dev.phonepet.bunny.Mood
+import dev.phonepet.pets.Outfit
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
 
 /** One living bunny, and where it stands on the screen. */
 @Stable
-class PetState(val bunny: Bunny) {
-    internal val painter = BunnyPainter(phoneTriangles())
+class PetState(val bunny: Bunny, outfit: Outfit) {
+    internal val painter = PetPainter(outfit, phoneTriangles())
     internal var frame by mutableLongStateOf(0L)
     internal var place by mutableStateOf<LayoutCoordinates?>(null)
     internal var area: LayoutCoordinates? = null
@@ -56,11 +57,15 @@ class PetState(val bunny: Bunny) {
     }
 }
 
-/** @param cameFrom the mood the person saw last. The bunny starts there and then changes. */
+/** A body that fits the animal. */
+fun bodyOf(outfit: Outfit, mood: Mood, calm: Boolean = false) =
+    outfit.species.ears?.let { Bunny(mood, calm, it) } ?: Bunny(mood, calm)
+
+/** @param cameFrom the mood the person saw last. The pet starts there and then changes. */
 @Composable
-fun rememberPet(mood: Mood, cameFrom: Mood = mood): PetState {
-    val pet = remember { PetState(Bunny(cameFrom)) }
-    LaunchedEffect(mood) {
+fun rememberPet(mood: Mood, outfit: Outfit, cameFrom: Mood = mood): PetState {
+    val pet = remember(outfit) { PetState(bodyOf(outfit, cameFrom), outfit) }
+    LaunchedEffect(mood, pet) {
         // Give the person a moment to see how it was.
         if (pet.bunny.mood != mood) delay(500)
         pet.bunny.changeMood(mood)

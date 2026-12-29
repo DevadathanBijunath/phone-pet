@@ -44,7 +44,7 @@ class PhoneUsage(private val context: Context) {
 
     // The newer event types are plain numbers. Older phones simply never send them.
     @SuppressLint("InlinedApi")
-    private fun events(from: Long, until: Long): List<UsageEvent> {
+    fun events(from: Long, until: Long): List<UsageEvent> {
         val raw: UsageEvents = stats.queryEvents(from, until) ?: return emptyList()
         val event = UsageEvents.Event()
         return buildList {
