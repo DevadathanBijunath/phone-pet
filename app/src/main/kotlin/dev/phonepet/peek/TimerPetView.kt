@@ -7,7 +7,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.graphics.withTranslation
@@ -49,7 +48,8 @@ class TimerPetView(
     private var moved = 0f
     private var dragging = false
     private var smoothUntil = 0L
-    private var speed: VelocityTracker? = null
+    private var speed = 0f
+    private var lastTime = 0L
 
     fun show(timeLeft: Long, overLimit: Long, mood: Mood) {
         left = timeLeft
@@ -116,16 +116,17 @@ class TimerPetView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val far = ViewConfiguration.get(context).scaledTouchSlop
         // The window moves with the finger, so only places on the whole screen count.
-        val place = MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 moved = 0f
-                speed = VelocityTracker.obtain()
+                speed = 0f
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - lastX
                 val dy = event.rawY - lastY
                 moved += hypot(dx, dy)
+                val seconds = (event.eventTime - lastTime) / 1000f
+                if (seconds > 0) speed += (dx / seconds - speed) * .5f
                 if (moved > far) {
                     if (!dragging) pet.pull(0.0, -60.0)
                     dragging = true
@@ -133,9 +134,8 @@ class TimerPetView(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                speed?.addMovement(place)
-                speed?.computeCurrentVelocity(1000)
-                val fast = speed?.xVelocity ?: 0f
+                // A finger that stopped before it let go was not flicking.
+                val fast = if (event.eventTime - lastTime > 80) 0f else speed
                 pet.letGo()
                 when {
                     !dragging -> if (event.actionMasked == MotionEvent.ACTION_UP) {
@@ -147,12 +147,9 @@ class TimerPetView(
                     else -> onPlaced()
                 }
                 dragging = false
-                speed?.recycle()
-                speed = null
             }
         }
-        speed?.addMovement(place)
-        place.recycle()
+        if (event.actionMasked != MotionEvent.ACTION_UP) lastTime = event.eventTime
         lastX = event.rawX
         lastY = event.rawY
         smoothUntil = System.nanoTime() + 2_000_000_000L
