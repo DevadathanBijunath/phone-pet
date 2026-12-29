@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The key for public downloads lives outside this folder. Without it, the release build is simply unsigned.
+val releaseKeys = File(System.getenv("PHONE_PET_KEYS") ?: "${System.getProperty("user.home")}/.phone-pet-signing")
+
 android {
     namespace = "dev.phonepet"
     compileSdk = 37
@@ -12,11 +15,30 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1"
+        versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (File(releaseKeys, "phone-pet-release.jks").exists()) {
+            create("release") {
+                val password = File(releaseKeys, "password.txt").readText().trim()
+                storeFile = File(releaseKeys, "phone-pet-release.jks")
+                storePassword = password
+                keyAlias = "phonepet"
+                keyPassword = password
+            }
+        }
+    }
+
+    // Leaves out a block that only Google can read.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

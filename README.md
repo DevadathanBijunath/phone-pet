@@ -16,7 +16,16 @@ A small bunny that lives on your phone. You pick the apps you scroll too much an
 - **It is private.** The app has no internet permission, so it cannot send anything anywhere. No account, no ads, no tracking.
 - **It is honest.** If it cannot see your app time, it says so instead of guessing.
 
-For Android 8.0 and newer.
+## Download
+
+**[Get the latest version](https://github.com/DevadathanBijunath/phone-pet/releases/latest)**, for Android 8.0 and newer. It is free. It has been used on one real phone so far, a Samsung Galaxy M31, so please [say so](https://github.com/DevadathanBijunath/phone-pet/issues) if something looks wrong on yours.
+
+1. On your phone, open the link above and tap the file ending in `.apk`.
+2. Open the file. Android warns you about apps from outside the Play Store and asks you to allow your browser to install them. You can switch that off again afterwards. Play Protect may also offer to scan the app.
+3. Open Phone Pet, pick your apps and turn on **Usage access** when it asks.
+4. If Android says the setting is restricted, open **Settings > Apps > Phone Pet**, tap the three dots at the top, choose **Allow restricted settings**, and try again. "Appear on top" may need the same step.
+
+To update, install the newer file over the old one. Your pet and diary stay. The app has no internet access, so it cannot tell you about new versions. If you built the app yourself, Android will not install the download over it: the two are signed with different keys, and uninstalling deletes your pet's diary.
 
 ![Bunny, cat and frog in all their moods](docs/pets.png)
 
