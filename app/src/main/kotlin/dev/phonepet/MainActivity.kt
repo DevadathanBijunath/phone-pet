@@ -1,6 +1,7 @@
 package dev.phonepet
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -108,7 +109,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var switchWatcher: AppOpsManager.OnOpChangedListener? = null
+
+    /** Starts the timer and comes back here in the moment the switch is turned on. */
+    private fun watchSwitch() {
+        stopWatchingSwitch()
+        val app = applicationContext
+        val watcher = AppOpsManager.OnOpChangedListener { _, _ ->
+            runOnUiThread {
+                if (switchWatcher != null && PeekService.allowed(app)) {
+                    stopWatchingSwitch()
+                    PeekService.update(app)
+                    startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                }
+            }
+        }
+        switchWatcher = watcher
+        getSystemService(AppOpsManager::class.java).startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, watcher)
+    }
+
+    private fun stopWatchingSwitch() {
+        switchWatcher?.let(getSystemService(AppOpsManager::class.java)::stopWatchingMode)
+        switchWatcher = null
+    }
+
+    override fun onDestroy() {
+        stopWatchingSwitch()
+        super.onDestroy()
+    }
+
     private fun openOverlaySwitch() {
+        watchSwitch()
         try {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
         } catch (_: ActivityNotFoundException) {
@@ -136,16 +167,12 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
     var notes by remember { mutableStateOf<List<DayNote>?>(null) }
     var presentsSeen by remember { mutableIntStateOf(choices.presentsSeen) }
     var peek by remember { mutableStateOf(choices.peek && PeekService.allowed(context)) }
-    var turningPeekOn by rememberSaveable { mutableStateOf(false) }
     val goodDays = notes.orEmpty().count { it.good }
 
     // Read again whenever the app comes to the front or a choice changes, then once a minute.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, picked, limit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // Back from the settings page with the switch on.
-            if (turningPeekOn && PeekService.allowed(context)) choices.peek = true
-            turningPeekOn = false
             peek = choices.peek && PeekService.allowed(context)
             PeekService.update(context)
             while (true) {
@@ -287,12 +314,12 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
         Screen.PEEK -> PeekPage(
             peek,
             onTurnOn = {
+                // Remembered now, so it starts whenever the switch in Android is turned on.
+                choices.peek = true
                 if (PeekService.allowed(context)) {
-                    choices.peek = true
                     peek = true
                     PeekService.update(context)
                 } else {
-                    turningPeekOn = true
                     openOverlaySwitch()
                 }
             },

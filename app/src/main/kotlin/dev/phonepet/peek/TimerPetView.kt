@@ -48,6 +48,7 @@ class TimerPetView(
     private var lastY = 0f
     private var moved = 0f
     private var dragging = false
+    private var smoothUntil = 0L
     private var speed: VelocityTracker? = null
 
     fun show(timeLeft: Long, overLimit: Long, mood: Mood) {
@@ -76,8 +77,12 @@ class TimerPetView(
         val hidden = (1 - up) * height
         stamp.draw(canvas, pet, MIDDLE * scale, height * .95f + hidden, scale, SHADOW)
         sign(canvas, scale, hidden)
-        // A few pictures a second fewer while nobody touches it, to save battery.
-        if (dragging || leaving || up < .98f || pet.move != null) postInvalidateOnAnimation() else postInvalidateDelayed(if (pet.calm) 250 else 40)
+        // Far fewer pictures a second while nobody touches it, to save battery.
+        when {
+            dragging || leaving || up < .98f || now < smoothUntil -> postInvalidateOnAnimation()
+            pet.calm -> postInvalidateDelayed(250)
+            else -> postInvalidateDelayed(if (pet.move != null) 40 else 90)
+        }
     }
 
     private fun sign(canvas: Canvas, scale: Float, hidden: Float) {
@@ -150,6 +155,7 @@ class TimerPetView(
         place.recycle()
         lastX = event.rawX
         lastY = event.rawY
+        smoothUntil = System.nanoTime() + 2_000_000_000L
         invalidate()
         return true
     }
