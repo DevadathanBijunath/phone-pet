@@ -56,6 +56,15 @@ class Choices(context: Context) {
         get() = store.getBoolean("no_peek", false)
         set(value) = store.edit { putBoolean("no_peek", value) }
 
+    /** Where the timer pet sits, in dp from the bottom left corner. Null until the person moves it. */
+    var petX: Int?
+        get() = store.getInt("pet_x", -1).takeIf { it >= 0 }
+        set(value) = store.edit { putInt("pet_x", value ?: -1) }
+
+    var petY: Int?
+        get() = store.getInt("pet_y", -1).takeIf { it >= 0 }
+        set(value) = store.edit { putInt("pet_y", value ?: -1) }
+
     var sounds: Boolean
         get() = store.getBoolean("sounds", true)
         set(value) = store.edit { putBoolean("sounds", value) }

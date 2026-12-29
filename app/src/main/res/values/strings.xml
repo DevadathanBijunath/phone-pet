@@ -79,7 +79,7 @@
 
     <string name="setting_pet">My pet</string>
     <string name="setting_week">My week</string>
-    <string name="setting_peek">Come out while I scroll</string>
+    <string name="setting_peek">Pet timer in my apps</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="present_title">A present! Your pet got something to wear.</string>
@@ -119,10 +119,10 @@
     </plurals>
 
     <!-- Peek -->
-    <string name="peek_title">Come out while I scroll</string>
-    <string name="peek_body">I lean in from the edge of the apps you picked and look at you for a few seconds. The more tired I get, the more often I come.</string>
-    <string name="peek_touch_title">Touch me</string>
-    <string name="peek_touch">Tap me to say hello. Push me to the right and I go away for longer.</string>
+    <string name="peek_title">Pet timer in my apps</string>
+    <string name="peek_body">I sit at the bottom of the apps you picked and hold up a clock with the time you have left.</string>
+    <string name="peek_touch_title">Move me</string>
+    <string name="peek_touch">Drag me wherever you like. Tap me to play. Flick me to the side and I go away until you open the app again.</string>
     <string name="peek_see_title">What I can see</string>
     <string name="peek_see">Only which app is open. Not what is on your screen.</string>
     <string name="peek_battery_title">Battery</string>
@@ -131,7 +131,7 @@
     <string name="peek_turn_on">Turn on</string>
     <string name="peek_turn_off">Turn off</string>
     <string name="peek_over_title">When your time is up</string>
-    <string name="peek_over_body">I jump up and tell you. If you keep going, I come back every 15 minutes.</string>
+    <string name="peek_over_body">I jump up big and tell you. If you keep going, I do it again every 10 minutes.</string>
     <string name="call_title">Time’s up!</string>
     <string name="call_body">That was your %1$s for today.</string>
     <string name="call_title_more">Still here?</string>
@@ -142,15 +142,13 @@
     <string name="toy_ball">Ball</string>
     <string name="toy_talk">Talk</string>
     <string name="toy_listening">Listening</string>
-    <string name="ask_peek_title">Shall I tell you when your time is up?</string>
-    <string name="ask_peek">I can jump up over the app you are in when you reach your limit.</string>
+    <string name="ask_peek_title">Shall I keep the time for you?</string>
+    <string name="ask_peek">I can sit at the bottom of your apps with a timer, and jump up when your time is over.</string>
     <string name="ask_peek_yes">Yes, show me how</string>
     <string name="ask_peek_no">No thanks</string>
     <string name="setting_sounds">Sounds</string>
-    <string name="peek_left">left today</string>
-    <string name="peek_over">too much</string>
-    <string name="peek_channel">Peeking in</string>
-    <string name="peek_notice">Your pet is peeking in</string>
+    <string name="peek_channel">Pet timer</string>
+    <string name="peek_notice">Your pet is keeping the time</string>
     <string name="peek_notice_more">Tap to open Phone Pet, where you can turn it off.</string>
 
     <!-- About -->

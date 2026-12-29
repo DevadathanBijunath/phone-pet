@@ -30,18 +30,17 @@ import dev.phonepet.data.Choices
 import dev.phonepet.data.PetSounds
 import dev.phonepet.data.PhoneUsage
 import dev.phonepet.health.LimitCall
-import dev.phonepet.health.PeekPlan
 import dev.phonepet.health.PetHealth
-import dev.phonepet.health.PetState
 import dev.phonepet.health.Reading
 import dev.phonepet.health.UsageEvent
 import dev.phonepet.ui.duration
 import dev.phonepet.ui.mood
 import dev.phonepet.ui.roundedUp
 import java.util.concurrent.Executors
+import kotlin.math.max
 
 /**
- * Lets the pet peek in over the apps you picked. Off until the person turns it on.
+ * Lets the pet sit at the bottom of the apps you picked, with a running clock, and tells you when your time is up. Off until the person turns it on.
  *
  * It only looks at which app is open, the same record the rest of the app uses. It cannot see what
  * is on the screen. While the screen is off it does nothing at all.
@@ -60,9 +59,8 @@ class PeekService : Service() {
     private var readUntil = 0L
 
     // Only used on the main thread.
-    private val plan = PeekPlan()
-    private var view: PeekView? = null
-    private var shown: Reading.Known? = null
+    private var view: TimerPetView? = null
+    private var sentAway = false
     private var looking = false
     private var call: LimitView? = null
 
@@ -117,7 +115,7 @@ class PeekService : Service() {
         looking = false
         main.removeCallbacks(look)
         hangUp()
-        plan.update(System.currentTimeMillis(), false, PetState.HEALTHY)
+        sentAway = false
         remove()
     }
 
@@ -128,26 +126,31 @@ class PeekService : Service() {
         readUntil = now
         usage.events(from, now).lastOrNull { it.kind == UsageEvent.Kind.OPENED }?.let { openApp = it.app }
         val reading = if (openApp in choices.apps) usage.readPet(choices, now) as? Reading.Known else null
-        main.post { decide(now, reading) }
+        main.post { decide(reading) }
     }
 
-    private fun decide(now: Long, reading: Reading.Known?) {
+    private fun decide(reading: Reading.Known?) {
         if (!looking) return
         if (!allowed(this)) return stopSelf()
-        if (reading == null) hangUp() else if (call == null) callIfOver(now, reading)
+        if (reading == null) hangUp() else if (call == null) callIfOver(reading)
         if (call != null) return remove()
-        val show = plan.update(now, reading != null, reading?.condition ?: PetState.HEALTHY)
-        if (reading != null) shown = reading
-        when {
-            show && view == null -> reading?.let(::add)
-            show -> reading?.let { view?.changeMood(mood(it)) }
-            reading == null -> remove()
-            else -> view?.leave()
+        if (reading == null) {
+            sentAway = false
+            return remove()
         }
+        if (view == null && !sentAway) add(reading)
+        view?.show(reading.timeLeft, reading.overLimit, mood(reading))
+        view?.contentDescription = described(reading)
     }
 
-    /** Stands up when the limit is reached, and again for every quarter of an hour after it. */
-    private fun callIfOver(now: Long, reading: Reading.Known) {
+    private fun described(reading: Reading.Known): String {
+        val over = reading.timeLeft == 0L
+        val time = duration(if (over) reading.overLimit / PetHealth.MINUTE else roundedUp(reading.timeLeft))
+        return "${getString(time.id, *time.parts)} ${getString(if (over) R.string.over_today else R.string.left_today)}"
+    }
+
+    /** Stands up when the limit is reached, and again for every ten minutes after it. */
+    private fun callIfOver(reading: Reading.Known) {
         // A new day or a new limit starts again.
         val key = "${reading.dayStart}/${reading.limit}/"
         val last = choices.lastCall.takeIf { it.startsWith(key) }?.removePrefix(key)?.toIntOrNull() ?: -1
@@ -162,10 +165,7 @@ class PeekService : Service() {
                 hangUp()
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
-            onLater = {
-                hangUp()
-                plan.sendAway(System.currentTimeMillis())
-            },
+            onLater = ::hangUp,
         )
         val place = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -191,21 +191,9 @@ class PeekService : Service() {
 
     private fun calm() = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
+    /** Sits down at the bottom of the app, where the person last put it. */
     private fun add(reading: Reading.Known) {
         val density = resources.displayMetrics.density
-        val over = reading.timeLeft == 0L
-        val time = duration(if (over) reading.overLimit / PetHealth.MINUTE else roundedUp(reading.timeLeft))
-        val number = getString(time.id, *time.parts)
-        val label = getString(if (over) R.string.peek_over else R.string.peek_left)
-        val new = PeekView(
-            this, choices.outfit, mood(reading), calm(), number, label,
-            onSentAway = {
-                plan.sendAway(System.currentTimeMillis())
-                view?.leave()
-            },
-            onGone = ::remove,
-        )
-        new.contentDescription = "$number $label"
         val place = WindowManager.LayoutParams(
             (WIDTH * density).toInt(), (HEIGHT * density).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -213,9 +201,29 @@ class PeekService : Service() {
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            y = (DOWN * density).toInt()
+            gravity = Gravity.BOTTOM or Gravity.START
+            x = ((choices.petX ?: LEFT) * density).toInt()
+            y = ((choices.petY ?: UP) * density).toInt()
         }
+        lateinit var new: TimerPetView
+        new = TimerPetView(
+            this, choices.outfit, mood(reading), calm(),
+            onMove = { dx, dy ->
+                val screen = resources.displayMetrics
+                place.x = (place.x + dx.toInt()).coerceIn(0, max(0, screen.widthPixels - place.width))
+                place.y = (place.y - dy.toInt()).coerceIn(0, max(0, screen.heightPixels - place.height))
+                if (view === new) windows.updateViewLayout(new, place)
+            },
+            onPlaced = {
+                choices.petX = (place.x / density).toInt()
+                choices.petY = (place.y / density).toInt()
+            },
+            onSentAway = {
+                sentAway = true
+                new.leave()
+            },
+            onGone = { if (view === new) remove() },
+        )
         try {
             windows.addView(new, place)
             view = new
@@ -246,10 +254,12 @@ class PeekService : Service() {
 
     companion object {
         private const val CHANNEL = "peek"
-        private const val EVERY = 2_500L
-        private const val WIDTH = 200
-        private const val HEIGHT = 150
-        private const val DOWN = 90
+        private const val EVERY = 2_000L
+        private const val WIDTH = 174
+        private const val HEIGHT = 104
+        /** Above the row of buttons most apps have at the bottom. */
+        private const val UP = 58
+        private const val LEFT = 8
 
         fun allowed(context: Context) = Settings.canDrawOverlays(context)
 

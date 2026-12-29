@@ -8,8 +8,8 @@ A small bunny that lives on your phone. You pick the apps you scroll too much an
 - **It has a place to live.** The sky follows your clock, with a sun, a moon and stars. When the pet is sick, it rains.
 - **It always gets better.** No dying, no points to lose, no telling off.
 - **It lives on your home screen.** A widget shows the pet and the time you have left.
-- **It tells you when your time is up.** At your limit it jumps up over the app you are in. You can stop there, or carry on and see it again 15 minutes later.
-- **It peeks in while you scroll.** Turn it on, and the pet leans in from the edge of the apps you picked for a few seconds, holding up a note with the time you have left. The more tired it is, the more often it comes. Tap it to say hello, or push it away.
+- **It keeps the time in your apps.** Turn it on, and the pet sits at the bottom of the apps you picked with a running clock. Drag it anywhere, tap it to play, or flick it away.
+- **It tells you when your time is up.** At your limit it jumps up big over the app you are in. You can stop there, or carry on and see it again every 10 minutes.
 - **It keeps a diary.** Your week as one small picture you can share. It never shows which apps you used.
 - **It gets presents.** A scarf, a flower, a crown: one for every few good days. A bad day takes nothing away.
 - **It can be your own.** Pick a bunny, a cat or a frog, or [make a new pet](docs/make-a-pet.md).
@@ -47,7 +47,7 @@ The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the 
 | Permission | Why |
 |---|---|
 | Usage access | To see which apps are open and for how long. Needed. |
-| Appear on top | Only for peeking in and for telling you that your time is up. Off until you turn it on. |
+| Appear on top | Only for the timer in your apps and for telling you that your time is up. Off until you turn it on. |
 | Microphone | Only for Talk. Asked the first time you tap it. What it hears is played back and forgotten, never saved. |
 
 It has no internet permission, and it cannot see what is on your screen. Your choices and one short note a day are saved on your phone and nowhere else. Uninstalling the app deletes them.
@@ -86,7 +86,7 @@ Run the tests and checks:
 
 - **The widget is not live.** It asks to update every 15 minutes, the shortest gap Android allows. Android may wait longer, for example when the battery is low or the phone is asleep. The widget shows the time of its last update; tap that time to update it.
 - **Usage access** is switched on by hand in Android settings. If you installed the APK yourself, newer Android versions may first ask you to "Allow restricted settings" on the app's info page.
-- **Peeking in uses some battery.** It checks which app is open every few seconds while the screen is on, and does nothing while it is off. Android shows a small notification while it is on.
+- **The timer uses some battery.** It checks which app is open every few seconds while the screen is on, and does nothing while it is off. Android shows a small notification while it is on.
 - **The diary can have gaps.** Android forgets the details after a few days, so a day is only written down if the widget or the app ran soon after.
 - **Picture-in-picture video** is not counted, because Android reports the app as paused.
 - Android keeps detailed app history for only a few days. The pet needs just today and yesterday.
