@@ -101,6 +101,10 @@ Run the tests and checks:
 - **Picture-in-picture video** is not counted, because Android reports the app as paused.
 - Android keeps detailed app history for only a few days. The pet needs just today and yesterday.
 
+## Support it
+
+Phone Pet is free and stays free. If you like it, you can [buy me a coffee](https://buymeacoffee.com/devadathanb) or [sponsor me on GitHub](https://github.com/sponsors/DevadathanBijunath).
+
 ## Licence
 
 [MIT](LICENSE)

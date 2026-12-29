@@ -3,12 +3,14 @@ package dev.phonepet
 import android.Manifest
 import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -330,7 +332,17 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
             },
             onBack = { screen = Screen.HOME },
         )
-        Screen.ABOUT -> AboutPage(onBack = { screen = Screen.HOME })
+        Screen.ABOUT -> AboutPage(onCoffee = { openCoffee(context) }, onBack = { screen = Screen.HOME })
+    }
+}
+
+/** Hands the page to the phone's browser. The app itself never goes online. */
+private fun openCoffee(context: Context) {
+    val link = context.getString(R.string.coffee_link)
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, context.getString(R.string.coffee_no_browser, link), Toast.LENGTH_LONG).show()
     }
 }
 

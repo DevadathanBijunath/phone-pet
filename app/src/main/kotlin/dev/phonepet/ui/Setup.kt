@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.phonepet.R
 import dev.phonepet.bunny.Mood
@@ -237,7 +238,7 @@ private fun StepButton(plus: Boolean, label: String, modifier: Modifier, onClick
 }
 
 @Composable
-fun AboutPage(onBack: () -> Unit) = Page(
+fun AboutPage(onCoffee: () -> Unit, onBack: () -> Unit) = Page(
     buttons = { BigButton(stringResource(R.string.back), onBack) },
 ) {
     Title(stringResource(R.string.about_title))
@@ -247,5 +248,18 @@ fun AboutPage(onBack: () -> Unit) = Page(
         Fact(R.string.about_better_title, R.string.about_better)
         Fact(R.string.about_widget_title, R.string.about_widget)
         Fact(R.string.about_private_title, R.string.about_private)
+    }
+    // The only place that mentions money. Never near the pet, and nothing in the app depends on it.
+    Box(
+        Modifier
+            .padding(vertical = 12.dp)
+            .align(Alignment.CenterHorizontally)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onCoffee)
+            .padding(horizontal = 16.dp),
+        Alignment.Center,
+    ) {
+        Say(stringResource(R.string.coffee), Look.small.copy(textDecoration = TextDecoration.Underline), color = Look.inkSoft)
     }
 }

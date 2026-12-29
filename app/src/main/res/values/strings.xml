@@ -161,6 +161,9 @@
     <string name="about_widget">It updates about every 15 minutes, and Android may make it wait longer to save battery. The time on it tells you how old it is. Tap that time to update it now.</string>
     <string name="about_private_title">Your privacy</string>
     <string name="about_private">I use your phone’s own record of app time and only show it to you. I keep one short note a day for the diary, only on this phone. If you use Talk, I hear you only until I have said it back, and nothing is saved. There is no internet permission, no account, no ads and no tracking.</string>
+    <string name="coffee">Buy me a coffee</string>
+    <string name="coffee_link" translatable="false">https://buymeacoffee.com/devadathanb</string>
+    <string name="coffee_no_browser">No browser found to open %1$s</string>
     <string name="back">Back</string>
 
     <!-- Widget -->
