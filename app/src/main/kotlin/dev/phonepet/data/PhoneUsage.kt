@@ -14,6 +14,7 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
 import dev.phonepet.health.UsageEvent
+import dev.phonepet.health.mostUsedFirst
 import java.time.ZoneId
 
 data class InstalledApp(val id: String, val name: String, val icon: Bitmap?)
@@ -71,8 +72,7 @@ class PhoneUsage(private val context: Context) {
         } else {
             packages.queryIntentActivities(launcher, 0)
         }
-        val used = weekUse()
-        return found
+        val apps = found
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
             .map {
@@ -82,7 +82,7 @@ class PhoneUsage(private val context: Context) {
                     icon = runCatching { it.loadIcon(packages).toBitmap(iconPixels, iconPixels) }.getOrNull(),
                 )
             }
-            .sortedWith(compareByDescending<InstalledApp> { used[it.id] ?: 0 }.thenBy { it.name.lowercase() })
+        return mostUsedFirst(apps, weekUse(), { it.id }, { it.name })
     }
 
     private fun weekUse(): Map<String, Long> {
