@@ -1,7 +1,5 @@
 # Phone Pet
 
-*A working name.*
-
 ![The pet in five states](docs/pet.png)
 
 A small bunny that lives on your phone. You pick the apps you scroll too much and a daily limit. When you spend a long time in them, its ears droop and it gets sick. Take a break and it gets better.
@@ -69,3 +67,7 @@ Run the tests and checks:
 - **Usage access** is switched on by hand in Android settings. If you installed the APK yourself, newer Android versions may first ask you to "Allow restricted settings" on the app's info page.
 - **Picture-in-picture video** is not counted, because Android reports the app as paused.
 - Android keeps detailed app history for only a few days. The pet needs just today and yesterday.
+
+## Licence
+
+[MIT](LICENSE)
