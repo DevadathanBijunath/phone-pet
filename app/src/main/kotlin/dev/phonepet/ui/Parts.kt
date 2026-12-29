@@ -1,22 +1,10 @@
 package dev.phonepet.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,15 +13,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -45,9 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phonepet.R
-import dev.phonepet.health.PetState
-import dev.phonepet.health.Reading
-import kotlinx.coroutines.launch
 
 object Look {
     val background @Composable get() = colorResource(R.color.background)
@@ -56,6 +38,7 @@ object Look {
     val inkSoft @Composable get() = colorResource(R.color.ink_soft)
     val line @Composable get() = colorResource(R.color.line)
     val used @Composable get() = colorResource(R.color.used)
+    val floor @Composable get() = colorResource(R.color.floor)
 
     val number = TextStyle(fontSize = 56.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
     val title = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
@@ -118,41 +101,5 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center,
     ) {
         Say(text, Look.label, align = TextAlign.Center)
-    }
-}
-
-/** The pet. It breathes, slower when unwell, and gives a little hop when you tap it. */
-@Composable
-fun Pet(reading: Reading?, modifier: Modifier = Modifier, picture: Int = petPicture(reading)) {
-    val unwell = reading !is Reading.Known || reading.state != PetState.HEALTHY
-    val breath by rememberInfiniteTransition(label = "breathing").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(if (unwell) 2600 else 1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breath",
-    )
-    val hop = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val name = if (reading == null) stringResource(R.string.app_name) else stringResource(R.string.pet_description, feeling(reading).text())
-
-    Crossfade(
-        targetState = picture,
-        animationSpec = tween(400),
-        modifier = modifier
-            .clickable(remember { MutableInteractionSource() }, null) {
-                scope.launch {
-                    hop.animateTo(1f, tween(130))
-                    hop.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-                }
-            }
-            .graphicsLayer {
-                transformOrigin = TransformOrigin(0.5f, 0.88f)
-                translationY = -hop.value * size.height * (if (unwell) 0.03f else 0.09f)
-                scaleY = 1f + breath * 0.018f + hop.value * 0.05f
-                scaleX = 1f - breath * 0.006f - hop.value * 0.03f
-            },
-        label = "pet",
-    ) {
-        Image(painterResource(it), name, Modifier.fillMaxSize())
     }
 }

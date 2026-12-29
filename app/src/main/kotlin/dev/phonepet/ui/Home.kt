@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.phonepet.R
+import dev.phonepet.bunny.Mood
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
 import dev.phonepet.health.Unknown
@@ -42,6 +42,7 @@ import dev.phonepet.health.Unknown
 @Composable
 fun HomePage(
     reading: Reading?,
+    lastMood: Mood?,
     now: Long,
     clock: (Long) -> String,
     appsPicked: Int,
@@ -50,30 +51,39 @@ fun HomePage(
     onApps: () -> Unit,
     onLimit: () -> Unit,
     onAbout: () -> Unit,
-) = Box(Modifier.fillMaxSize().background(Look.background).safeDrawingPadding(), Alignment.TopCenter) {
-    Column(
-        Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    // Until the first reading arrives, keep the space but claim nothing.
+    val pet = if (reading == null) null else mood(reading).let { rememberPet(it, lastMood ?: it) }
+    Box(
+        Modifier.fillMaxSize().background(Look.background).then(if (pet == null) Modifier else Modifier.watchedBy(pet)),
+        Alignment.TopCenter,
     ) {
-        Spacer(Modifier.height(16.dp))
-        // Until the first reading arrives, keep the space but claim nothing.
-        Box(Modifier.widthIn(max = 290.dp).fillMaxWidth().aspectRatio(1f)) {
-            if (reading != null) Pet(reading, Modifier.fillMaxSize())
-        }
-        if (reading != null) {
-            Headline(reading, onAccess, onApps)
-            Spacer(Modifier.height(24.dp))
-            if (reading is Reading.Known) {
-                Today(reading, now, clock)
-                Spacer(Modifier.height(12.dp))
+        Column(
+            // The room for the status bar is inside the scrolling part, so a jump is never cut off.
+            Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(290.dp)) {
+                if (pet != null && reading != null) {
+                    Pet(pet, stringResource(R.string.pet_description, feeling(reading).text()), Modifier.fillMaxSize())
+                }
             }
+            if (reading != null) {
+                Headline(reading, onAccess, onApps)
+                Spacer(Modifier.height(24.dp))
+                if (reading is Reading.Known) {
+                    Today(reading, now, clock)
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(Look.ground)) {
+                Setting(stringResource(R.string.setting_apps), pluralStringResource(R.plurals.apps_picked, appsPicked, appsPicked), onApps)
+                Setting(stringResource(R.string.setting_limit), duration(limitMinutes.toLong()).text(), onLimit)
+                Setting(stringResource(R.string.setting_about), "", onAbout)
+            }
+            Spacer(Modifier.height(24.dp))
         }
-        Column(Modifier.clip(RoundedCornerShape(24.dp)).background(Look.ground)) {
-            Setting(stringResource(R.string.setting_apps), pluralStringResource(R.plurals.apps_picked, appsPicked, appsPicked), onApps)
-            Setting(stringResource(R.string.setting_limit), duration(limitMinutes.toLong()).text(), onLimit)
-            Setting(stringResource(R.string.setting_about), "", onAbout)
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 

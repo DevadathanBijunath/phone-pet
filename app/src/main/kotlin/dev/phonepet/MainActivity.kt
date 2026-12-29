@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -39,6 +40,7 @@ import dev.phonepet.ui.AppsPage
 import dev.phonepet.ui.HomePage
 import dev.phonepet.ui.LimitPage
 import dev.phonepet.ui.WelcomePage
+import dev.phonepet.ui.mood
 import dev.phonepet.widget.PetWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -101,12 +103,17 @@ private fun PhonePetApp(openUsageAccess: () -> Unit) {
     }
 
     if (screen == Screen.APPS) {
-        val pixels = with(LocalDensity.current) { 40.dp.roundToPx() }
         LaunchedEffect(Unit) {
-            apps = withContext(Dispatchers.IO) {
-                usage.installedApps(pixels).map { AppChoice(it.id, it.name, it.icon?.asImageBitmap()) }
-            }
+            apps = withContext(Dispatchers.IO) { usage.installedApps().map { AppChoice(it.id, it.name) } }
         }
+    }
+    val icons = remember { mutableMapOf<String, ImageBitmap?>() }
+    val iconPixels = with(LocalDensity.current) { 40.dp.roundToPx() }
+
+    // The pet starts from the mood it had last time, so getting better overnight is something you see.
+    val lastMood = remember { choices.lastMood }
+    if (screen == Screen.HOME) {
+        LaunchedEffect(reading) { (reading as? Reading.Known)?.let { choices.lastMood = mood(it) } }
     }
 
     BackHandler(enabled = screen != Screen.HOME && screen != Screen.WELCOME) {
@@ -126,6 +133,9 @@ private fun PhonePetApp(openUsageAccess: () -> Unit) {
         Screen.ACCESS -> AccessPage(openUsageAccess, onLater = { screen = if (setUp) Screen.HOME else Screen.APPS })
         Screen.APPS -> AppsPage(
             apps, picked, buttonText,
+            icon = { id ->
+                icons.getOrPut(id) { withContext(Dispatchers.IO) { usage.icon(id, iconPixels)?.asImageBitmap() } }
+            },
             onPick = { id, on ->
                 picked = if (on) picked + id else picked - id
                 choices.apps = picked
@@ -145,7 +155,7 @@ private fun PhonePetApp(openUsageAccess: () -> Unit) {
             },
         )
         Screen.HOME -> HomePage(
-            reading, now, { clockFormat.format(Date(it)) }, picked.size, limit,
+            reading, lastMood, now, { clockFormat.format(Date(it)) }, picked.size, limit,
             onAccess = { screen = Screen.ACCESS },
             onApps = { screen = Screen.APPS },
             onLimit = { screen = Screen.LIMIT },

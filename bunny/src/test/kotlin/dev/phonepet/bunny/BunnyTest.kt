@@ -1,0 +1,145 @@
+package dev.phonepet.bunny
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class BunnyTest {
+    private fun Bunny.run(seconds: Double, each: () -> Unit = {}) = repeat((seconds * 60).toInt()) { step(1 / 60.0); each() }
+
+    @Test fun `every pose matches the shared bunny`() {
+        val poses = Json(javaClass.getResource("/golden.json")!!.readText()).read()["poses"] as List<*>
+        val wrong = mutableListOf<String>()
+        var worst = 0.0
+        for ((key, group) in poses.map { it as Map<*, *> }.groupBy { it["action"] to it["mood"] }) {
+            val (action, moodName) = key
+            val mood = Mood.entries.first { it.name.replace("_", "").equals(moodName as String, ignoreCase = true) }
+            val bunny = Bunny(mood) { .6 }.apply { nextIdle = 99.0; blinkAt = 99.0 }
+            if (action == "pull") bunny.pull(90.0, -130.0) else if (action != null) bunny.play(Move.valueOf((action as String).uppercase()))
+            for (frame in 1..60) {
+                bunny.step(1 / 60.0)
+                if (action == "pull" && frame == 30) bunny.letGo()
+                val pose = group.find { abs(it["t"] as Double - frame / 60.0) < 1e-6 } ?: continue
+                fun check(what: String, expected: Any?, actual: Double) {
+                    val off = abs(expected as Double - actual)
+                    worst = maxOf(worst, off)
+                    if (off > TOLERANCE) wrong += "$action/$moodName at ${pose["t"]}: $what is $actual, not $expected"
+                }
+                check("py", pose["py"], bunny.py)
+                val springs = pose["springs"] as Map<*, *>
+                assertEquals(20, springs.size)
+                for ((name, value) in springs) check(name as String, value, bunny.spring(name).v)
+                for ((name, ear) in listOf("earL" to bunny.ears[0], "earR" to bunny.ears[1])) {
+                    (pose[name] as List<*>).forEachIndexed { i, value -> check("$name[$i]", value, ear.angle[i]) }
+                }
+                val top = DoubleArray(2).also { bunny.bend(.0, -250.0, it) }
+                (pose["top"] as List<*>).forEachIndexed { i, value -> check("top[$i]", value, top[i]) }
+            }
+        }
+        println("${poses.size} poses, largest difference $worst")
+        assertEquals(68, poses.size)
+        assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    private fun Bunny.spring(name: String) = when (name) {
+        "sy" -> sy; "lean" -> lean; "rot" -> rot; "px" -> px; "melt" -> melt; "lid" -> lid
+        "lookX" -> lookX; "lookY" -> lookY; "open" -> open; "foot" -> foot; "squint" -> squint; "prop" -> prop
+        "pawLx" -> pawLx; "pawLy" -> pawLy; "pawRx" -> pawRx; "pawRy" -> pawRy
+        "earL" -> earL; "earR" -> earR; "bendL" -> bendL; "bendR" -> bendR
+        else -> error(name)
+    }
+
+    @Test fun `nothing breaks in a minute of rough play`() {
+        for (mood in Mood.entries) {
+            val bunny = Bunny(mood)
+            for (i in 0 until 3600) {
+                bunny.step(1 / 60.0)
+                if (i % 500 == 9) bunny.pull(190.0, -190.0)
+                if (i % 500 == 40) bunny.letGo()
+                if (i % 700 == 300) bunny.poke()
+                assertTrue("$mood ears", bunny.ears.all { e -> e.angle.all { it.isFinite() } })
+                assertTrue("$mood height", bunny.sy.v.isFinite() && abs(bunny.sy.v) < 4)
+                assertTrue("$mood floor", bunny.py <= 0)
+            }
+        }
+    }
+
+    @Test fun `every movement ends`() {
+        assertEquals(16, Move.entries.size)
+        for (move in Move.entries) {
+            val bunny = Bunny(Mood.HEALTHY).apply { play(move) }
+            var frames = 0
+            while (bunny.move == move && frames < 360) { bunny.step(1 / 60.0); frames++ }
+            assertTrue("$move never ends", frames < 360)
+        }
+    }
+
+    @Test fun `getting well is a happy jump and getting worse is not`() {
+        val bunny = Bunny(Mood.SICK)
+        bunny.changeMood(Mood.HEALTHY)
+        assertEquals(Move.BINKY, bunny.move)
+        var highest = 0.0
+        bunny.run(1.0) { highest = minOf(highest, bunny.py) }
+        assertTrue("jumped $highest", highest < -100)
+        bunny.changeMood(Mood.TIRED)
+        assertEquals(null, bunny.move)
+    }
+
+    @Test fun `calm means no idle movements and no jump`() {
+        val bunny = Bunny(Mood.SICK, calm = true)
+        bunny.changeMood(Mood.HEALTHY)
+        bunny.run(30.0) { assertEquals(null, bunny.move); assertFalse(bunny.inAir) }
+    }
+
+    @Test fun `it looks at a finger and then away`() {
+        val bunny = Bunny(Mood.HEALTHY, calm = true)
+        bunny.lookAt(300.0, -130.0)
+        bunny.run(1.0)
+        assertEquals(1.0, bunny.lookX.v, .05)
+        bunny.lookAway()
+        bunny.run(1.0)
+        assertEquals(.0, bunny.lookX.v, .05)
+    }
+
+    @Test fun `it stretches when pulled up and springs back`() {
+        val bunny = Bunny(Mood.HEALTHY, calm = true)
+        bunny.pull(.0, -150.0)
+        bunny.run(1.0)
+        assertTrue(bunny.sy.v > 1.4)
+        bunny.letGo()
+        bunny.run(2.0)
+        assertEquals(1.0, bunny.sy.v, .01)
+    }
+
+    private companion object {
+        const val TOLERANCE = .001
+    }
+}
+
+/** Just enough JSON for golden.json. */
+private class Json(private val text: String) {
+    private var at = 0
+
+    @Suppress("UNCHECKED_CAST")
+    fun read() = value() as Map<String, Any?>
+
+    private fun peek(): Char { while (text[at].isWhitespace()) at++; return text[at] }
+
+    private fun value(): Any? = when (peek()) {
+        '{' -> buildMap { items('}') { val key = string(); check(peek() == ':'); at++; put(key, value()) } }
+        '[' -> buildList { items(']') { add(value()) } }
+        '"' -> string()
+        'n' -> { at += 4; null }
+        else -> { val from = at; while (text[at] in "-+.eE0123456789") at++; text.substring(from, at).toDouble() }
+    }
+
+    private fun items(end: Char, item: () -> Unit) {
+        at++
+        while (peek() != end) { item(); if (peek() == ',') at++ }
+        at++
+    }
+
+    private fun string(): String { peek(); val from = ++at; at = text.indexOf('"', at) + 1; return text.substring(from, at - 1) }
+}

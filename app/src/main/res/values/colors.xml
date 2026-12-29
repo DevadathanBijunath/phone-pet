@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app and the widget share these. -->
+<!-- The app and the widget share these. They go with the pencil and paper look of the pet. -->
 <resources>
-    <color name="background">#CFE0DA</color>
-    <color name="ground">#F7F4EC</color>
-    <color name="ink">#24332F</color>
-    <color name="ink_soft">#52645F</color>
-    <color name="line">#CFD6CC</color>
-    <color name="used">#B06F38</color>
+    <color name="background">#F3EFE6</color>
+    <color name="ground">#FCFAF5</color>
+    <color name="ink">#22305F</color>
+    <color name="ink_soft">#5B6485</color>
+    <color name="line">#DDD9CF</color>
+    <color name="used">#EE9A2E</color>
+    <color name="floor">#DAD8D6</color>
+    <!-- Behind the pet on the app icon, day and night. -->
+    <color name="paper">#F3EFE6</color>
 </resources>

@@ -26,6 +26,7 @@ import dev.phonepet.health.Unknown
 import dev.phonepet.ui.Words
 import dev.phonepet.ui.duration
 import dev.phonepet.ui.feeling
+import dev.phonepet.ui.mood
 import dev.phonepet.ui.petPicture
 import dev.phonepet.ui.roundedUp
 import java.util.Date
@@ -111,7 +112,7 @@ class PetWidget : AppWidgetProvider() {
             val leftText = text(left)
             val feelingText = text(feeling(reading))
             return RemoteViews(context.packageName, layout).apply {
-                setImageViewResource(R.id.pet, petPicture(reading))
+                setImageViewResource(R.id.pet, petPicture(mood(reading)))
                 setTextViewText(R.id.time_left, leftText)
                 setTextViewText(R.id.as_of, context.getString(R.string.widget_as_of, time))
                 setContentDescription(R.id.as_of, context.getString(R.string.widget_refresh, time))

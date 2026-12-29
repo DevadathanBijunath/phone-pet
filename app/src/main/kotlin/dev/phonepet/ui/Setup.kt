@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.phonepet.R
+import dev.phonepet.bunny.Mood
 
 /** One page: content that scrolls, with its buttons always in reach at the bottom. */
 @Composable
@@ -72,7 +73,7 @@ fun Page(buttons: @Composable ColumnScope.() -> Unit, content: @Composable Colum
 fun WelcomePage(onStart: () -> Unit) = Page(
     buttons = { BigButton(stringResource(R.string.start), onStart) },
 ) {
-    Pet(null, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f), R.drawable.pet_healthy)
+    Pet(rememberPet(Mood.HEALTHY), stringResource(R.string.app_name), Modifier.fillMaxWidth().height(300.dp))
     Spacer(Modifier.height(16.dp))
     Title(stringResource(R.string.welcome_title))
     Spacer(Modifier.height(12.dp))
@@ -109,10 +110,10 @@ private fun Fact(title: Int, body: Int) = Column {
     Say(stringResource(body), Look.body)
 }
 
-class AppChoice(val id: String, val name: String, val icon: ImageBitmap?)
+class AppChoice(val id: String, val name: String)
 
 @Composable
-fun AppsPage(apps: List<AppChoice>?, picked: Set<String>, buttonText: String, onPick: (String, Boolean) -> Unit, onDone: () -> Unit) {
+fun AppsPage(apps: List<AppChoice>?, picked: Set<String>, buttonText: String, icon: suspend (String) -> ImageBitmap?, onPick: (String, Boolean) -> Unit, onDone: () -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     val shown = apps?.filter { it.name.contains(search.trim(), ignoreCase = true) }
     Box(Modifier.fillMaxSize().background(Look.background).safeDrawingPadding().imePadding(), Alignment.TopCenter) {
@@ -134,7 +135,7 @@ fun AppsPage(apps: List<AppChoice>?, picked: Set<String>, buttonText: String, on
                         Say(stringResource(text), Look.body, Modifier.padding(20.dp), Look.inkSoft)
                     }
                 } else {
-                    items(shown, key = { it.id }) { app -> AppRow(app, app.id in picked) { onPick(app.id, it) } }
+                    items(shown, key = { it.id }) { app -> AppRow(app, icon, app.id in picked) { onPick(app.id, it) } }
                 }
             }
             BigButton(buttonText, onDone, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), enabled = picked.isNotEmpty())
@@ -161,13 +162,14 @@ private fun SearchBox(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun AppRow(app: AppChoice, picked: Boolean, onPick: (Boolean) -> Unit) = Row(
+private fun AppRow(app: AppChoice, icon: suspend (String) -> ImageBitmap?, picked: Boolean, onPick: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(picked, role = Role.Checkbox, onValueChange = onPick)
         .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
-    if (app.icon != null) Image(app.icon, null, Modifier.size(40.dp)) else Box(Modifier.size(40.dp).clip(CircleShape).background(Look.line))
+    val picture by produceState<ImageBitmap?>(null, app.id) { value = icon(app.id) }
+    picture?.let { Image(it, null, Modifier.size(40.dp)) } ?: Box(Modifier.size(40.dp).clip(CircleShape).background(Look.line))
     Say(app.name, Look.label, Modifier.weight(1f))
     Tick(picked)
 }

@@ -74,6 +74,7 @@
         <item quantity="one">%1$d picked</item>
         <item quantity="other">%1$d picked</item>
     </plurals>
+    <string name="pet_hello">Say hello</string>
     <string name="pet_description">Your pet: %1$s</string>
 
     <!-- About -->

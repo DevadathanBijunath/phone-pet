@@ -17,7 +17,7 @@ import dev.phonepet.health.UsageEvent
 import dev.phonepet.health.mostUsedFirst
 import java.time.ZoneId
 
-data class InstalledApp(val id: String, val name: String, val icon: Bitmap?)
+data class InstalledApp(val id: String, val name: String)
 
 /** Everything the app reads from Android. Slow calls: keep them off the main thread. */
 class PhoneUsage(private val context: Context) {
@@ -64,7 +64,7 @@ class PhoneUsage(private val context: Context) {
     }
 
     /** Apps in the launcher, the most used in the last week first when we are allowed to know. */
-    fun installedApps(iconPixels: Int): List<InstalledApp> {
+    fun installedApps(): List<InstalledApp> {
         val packages = context.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -75,15 +75,14 @@ class PhoneUsage(private val context: Context) {
         val apps = found
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
-            .map {
-                InstalledApp(
-                    id = it.activityInfo.packageName,
-                    name = it.loadLabel(packages).toString(),
-                    icon = runCatching { it.loadIcon(packages).toBitmap(iconPixels, iconPixels) }.getOrNull(),
-                )
-            }
+            .map { InstalledApp(it.activityInfo.packageName, it.loadLabel(packages).toString()) }
         return mostUsedFirst(apps, weekUse(), { it.id }, { it.name })
     }
+
+    /** Icons are slow to load, so they are fetched one by one as their rows appear. */
+    fun icon(app: String, pixels: Int): Bitmap? = runCatching {
+        context.packageManager.getApplicationIcon(app).toBitmap(pixels, pixels)
+    }.getOrNull()
 
     private fun weekUse(): Map<String, Long> {
         if (!hasAccess()) return emptyMap()

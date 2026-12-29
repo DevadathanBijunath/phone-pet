@@ -15,6 +15,20 @@ android {
         versionName = "0.1"
     }
 
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        // The release build, signed with the debug key, for trying real speed on your own phone.
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -32,6 +46,7 @@ android {
 
 dependencies {
     implementation(project(":health"))
+    implementation(project(":bunny"))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.activity.compose)
