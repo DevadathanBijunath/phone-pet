@@ -37,7 +37,7 @@ import kotlin.math.hypot
 /** One living bunny, and where it stands on the screen. */
 @Stable
 class PetState(val bunny: Bunny) {
-    internal val painter = BunnyPainter()
+    internal val painter = BunnyPainter(phoneTriangles())
     internal var frame by mutableLongStateOf(0L)
     internal var place by mutableStateOf<LayoutCoordinates?>(null)
     internal var area: LayoutCoordinates? = null
@@ -150,7 +150,7 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier) {
                 withTransform({
                     translate(size.width / 2, size.height * PetState.FLOOR)
                     scale(scale, scale, Offset.Zero)
-                }) { with(pet.painter) { draw(pet.bunny, floor) } }
+                }) { with(pet.painter) { draw(pet.bunny, floor, scale) } }
             },
     )
 }

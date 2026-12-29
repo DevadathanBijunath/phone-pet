@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.toArgb
 import dev.phonepet.bunny.Bunny
 import dev.phonepet.bunny.Ear
 import dev.phonepet.bunny.Mood
@@ -28,14 +29,15 @@ import kotlin.math.sin
  * Draws the bunny in the Pencil style: thin blue sketchy lines, with the colour slightly outside them.
  *
  * It runs up to 60 times a second, so it keeps and reuses all its lists and paths, and each pencil
- * line is one filled ribbon instead of dozens of short strokes. The hand-drawn wobble is worked out
+ * line is one ribbon instead of dozens of short strokes. The hand-drawn wobble is worked out
  * once and only changes 7 times a second.
  */
-class BunnyPainter {
+class BunnyPainter(triangles: Triangles? = null) {
+    private val mesh = triangles?.let(::Mesh)
     private val fur = Color(0xFFFFFFFF)
     private val caramel = Color(0xFFF2A33C)
     private val pink = Color(0xFFF58E84)
-    private val pencil = Color(0xFF2B3C78)
+    private val pencil = Color(SOLID)
     private val cloth = Color(0xFFF0614F)
     private val ice = Color(0xFF86C5DD)
 
@@ -48,6 +50,8 @@ class BunnyPainter {
     private val inside = Points(32)
     private val body = Points(128)
     private val curve = Points(128)
+    private val earLine = Points(128)
+    private val shared = Points(256)
     private val ribbon = Ribbon()
 
     private val paths = Array(PATHS) { Path() }
@@ -56,9 +60,14 @@ class BunnyPainter {
 
     private fun path(): Path = paths[nextPath++ % PATHS].apply { rewind() }
 
-    /** Draws with the floor under the bunny's middle at (0, 0). The caller places and scales the canvas. */
-    fun DrawScope.draw(b: Bunny, floor: Color) {
+    /**
+     * Draws with the floor under the bunny's middle at (0, 0). The caller places and scales the canvas.
+     * @param scale how many pixels one drawing unit is
+     */
+    fun DrawScope.draw(b: Bunny, floor: Color, scale: Float) {
         nextPath = 0
+        mesh?.pixel = 1 / scale
+        mesh?.begin(this)
         wobbleFrame = if (b.calm) 0 else floor(b.t * 7).toInt() % 4
         val melt = b.melt.v
 
@@ -72,8 +81,7 @@ class BunnyPainter {
         corners.clear()
         for (i in BODY.indices step 2) corners.bent(b, BODY[i], BODY[i + 1])
         body.smooth(corners, closed = true, 7)
-        val bodyPath = path().apply { trace(body) }
-        drawPath(bodyPath, fur)
+        fill(body, fur, 0.0)
         // The caramel patch round one eye runs up into the ear.
         corners.clear()
         for (i in PATCH.indices step 2) {
@@ -81,7 +89,7 @@ class BunnyPainter {
             corners.add(spot[0], spot[1])
         }
         curve.smooth(corners, closed = true, 5)
-        clipPath(bodyPath) { fill(curve, caramel, SHIFT) }
+        fillInside(body, curve, caramel, SHIFT)
         ink(body, 1, WIDTH, closed = true)
 
         for (e in b.ears) ear(b, e)
@@ -101,6 +109,7 @@ class BunnyPainter {
         if (b.mood == Mood.SICK) blanket(b) else frontPaws(b)
         if (b.mood == Mood.VERY_SICK) iceBag(b)
 
+        mesh?.flush()
         for (bit in b.bits) {
             val left = 1 - bit.t / bit.life
             val alpha = min(1.0, left * 1.6).toFloat()
@@ -145,15 +154,13 @@ class BunnyPainter {
             }
         }
         curve.smooth(corners, closed = false, 6)
-        val outline = curve.n
+        earLine.copy(curve)
         b.bend(e.side * 55.0, -188.0, spot)
         curve.add(spot[0], spot[1])
         if (e.side > 0) fill(curve, caramel, SHIFT * .6) else fill(curve, fur, 0.0)
-        curve.n = outline
-        val line = path().apply { ribbon.write(this, curve, 20 + e.side, WIDTH, false) }
         curve.smooth(inside, closed = true, 4)
         fill(curve, pink, SHIFT * .6)
-        drawPath(line, pencil)
+        ink(earLine, 20 + e.side, WIDTH)
     }
 
     private fun DrawScope.face(b: Bunny) {
@@ -171,6 +178,7 @@ class BunnyPainter {
                 lid > .85 -> line(5, 72 + d, THIN, x - 15, y + 1, x, y + 9, x + 15, y + 1)
                 else -> {
                     val top = y - EYE_H + lid * EYE_H * 1.7
+                    mesh?.flush()
                     clipRect((x - 40).toFloat(), top.toFloat(), (x + 40).toFloat(), (top + 60).toFloat()) {
                         rotate(degrees(d * .06), offset(x, y)) { oval(x, y, EYE_W, EYE_H, pencil) }
                         rotate(degrees(-.4), offset(x - 4, y - 6 + lid * 8)) { oval(x - 4, y - 6 + lid * 8, 3.6, 4.4, fur) }
@@ -188,6 +196,7 @@ class BunnyPainter {
             }
             // Cheeks: two quick strokes.
             b.face(d * 100.0, -86.0, .8, spot)
+            mesh?.flush()
             for (k in SIDES) {
                 drawLine(
                     pink, offset(spot[0] + k * 7 + 4, spot[1] - 6), offset(spot[0] + k * 7 - 3, spot[1] + 7),
@@ -221,6 +230,7 @@ class BunnyPainter {
 
         if (b.bubble > .05) {
             val r = 27 * b.bubble
+            mesh?.flush()
             oval(x + 14 + r * .8, y + r * .3, r, r * .94, ice, .75f)
             corners.oval(x + 14 + r * .8, y + r * .3, r, r * .94)
             curve.smooth(corners, closed = true, 4)
@@ -233,6 +243,7 @@ class BunnyPainter {
         val g = open * 30
         corners.set(x - w, low, x, low - 3, x + w, low, x + w * .72, low + g * .75, x, low + g, x - w * .72, low + g * .75)
         curve.smooth(corners, closed = true, 5)
+        mesh?.flush()
         val hole = path().apply { trace(curve) }
         drawPath(hole, pencil)
         clipPath(hole) {
@@ -260,6 +271,7 @@ class BunnyPainter {
         trace(FOLD)
         curve.smooth(corners, closed = false, 7)
         ink(curve, 52, WIDTH * .8)
+        mesh?.flush()
         for (i in DOTS.indices step 2) {
             place(DOTS[i], DOTS[i + 1])
             drawCircle(fur, 5f, offset(spot[0], spot[1]))
@@ -284,6 +296,7 @@ class BunnyPainter {
         val sy = spot[1]
         corners.set(sx, sy, sx + (x - sx) * .6 + 6, sy + (y - sy) * .45, x, y)
         curve.smooth(corners, closed = false, 9)
+        mesh?.flush()
         val arm = path().apply { trace(curve, close = false) }
         drawPath(arm, pencil, style = ARM_EDGE)
         drawPath(arm, fur, style = ARM)
@@ -313,11 +326,26 @@ class BunnyPainter {
         ink(curve, seed, width, closed = true)
     }
 
-    private fun DrawScope.fill(points: Points, color: Color, shift: Double) =
-        drawPath(path().apply { trace(points, shift.toFloat(), (shift * .6).toFloat()) }, color)
+    private fun DrawScope.fill(points: Points, color: Color, shift: Double) {
+        val dx = shift.toFloat()
+        val dy = (shift * .6).toFloat()
+        if (mesh != null) mesh.fill(points.x, points.y, points.n, dx, dy, color.toArgb())
+        else drawPath(path().apply { trace(points, dx, dy) }, color)
+    }
+
+    /** Fills the part of [shape] that is inside [area]. */
+    private fun DrawScope.fillInside(area: Points, shape: Points, color: Color, shift: Double) {
+        shape.move(shift.toFloat(), (shift * .6).toFloat())
+        if (mesh != null && shared.overlap(shape, area)) {
+            fill(shared, color, 0.0)
+        } else {
+            mesh?.flush()
+            clipPath(path().apply { trace(area) }) { drawPath(path().apply { trace(shape) }, color) }
+        }
+    }
 
     private fun DrawScope.ink(points: Points, seed: Int, width: Double, closed: Boolean = false) =
-        drawPath(path().apply { ribbon.write(this, points, seed, width, closed) }, pencil)
+        with(ribbon) { draw(points, seed, width, closed) }
 
     private fun DrawScope.line(detail: Int, seed: Int, width: Double, vararg xy: Double) {
         corners.set(*xy)
@@ -341,7 +369,8 @@ class BunnyPainter {
         private val sideX = FloatArray(MOST_POINTS)
         private val sideY = FloatArray(MOST_POINTS)
 
-        fun write(path: Path, line: Points, seed: Int, width: Double, closed: Boolean) {
+        fun DrawScope.draw(line: Points, seed: Int, width: Double, closed: Boolean) {
+            val path = if (mesh == null) path() else null
             for (pass in 0 until PASSES) {
                 val n = if (closed) line.n + 2 else line.n
                 val wobbleX = wobble(seed + pass * 13 + wobbleFrame * 9)
@@ -368,16 +397,29 @@ class BunnyPainter {
                     val dx = x[c] - x[a]
                     val dy = y[c] - y[a]
                     val length = hypot(dx, dy).takeIf { it > 0f } ?: 1f
-                    sideX[i] = -dy / length * half[i]
-                    sideY[i] = dx / length * half[i]
+                    sideX[i] = -dy / length
+                    sideY[i] = dx / length
                 }
                 // Pointed ends, half a line width long.
-                path.moveTo(x[0] - sideY[0], y[0] + sideX[0])
-                for (i in 0 until n) path.lineTo(x[i] + sideX[i], y[i] + sideY[i])
-                path.lineTo(x[n - 1] + sideY[n - 1], y[n - 1] - sideX[n - 1])
-                for (i in n - 1 downTo 0) path.lineTo(x[i] - sideX[i], y[i] - sideY[i])
-                path.close()
+                val z = n - 1
+                val startX = x[0] - sideY[0] * half[0]
+                val startY = y[0] + sideX[0] * half[0]
+                val endX = x[z] + sideY[z] * half[z]
+                val endY = y[z] - sideX[z] * half[z]
+                if (mesh != null) {
+                    mesh.beginLine(n + 2)
+                    mesh.row(startX, startY, sideX[0], sideY[0], 0f, SOLID, joined = false)
+                    for (i in 0 until n) mesh.row(x[i], y[i], sideX[i], sideY[i], half[i], SOLID, joined = true)
+                    mesh.row(endX, endY, sideX[z], sideY[z], 0f, SOLID, joined = true)
+                } else if (path != null) {
+                    path.moveTo(startX, startY)
+                    for (i in 0 until n) path.lineTo(x[i] + sideX[i] * half[i], y[i] + sideY[i] * half[i])
+                    path.lineTo(endX, endY)
+                    for (i in n - 1 downTo 0) path.lineTo(x[i] - sideX[i] * half[i], y[i] - sideY[i] * half[i])
+                    path.close()
+                }
             }
+            if (path != null) drawPath(path, pencil)
         }
     }
 
@@ -390,6 +432,8 @@ class BunnyPainter {
         const val EYE_H = 16.5
         const val MOST_POINTS = 128
         const val PATHS = 64
+
+        const val SOLID = 0xFF2B3C78.toInt()
 
         val SIDES = intArrayOf(-1, 1)
         val EAR_WIDTH = doubleArrayOf(21.0, 27.0, 31.0, 31.0, 27.0, 19.0)
@@ -453,9 +497,89 @@ private class Points(most: Int) {
         n = 0
     }
 
+    fun copy(from: Points) {
+        from.x.copyInto(x, 0, 0, from.n)
+        from.y.copyInto(y, 0, 0, from.n)
+        n = from.n
+    }
+
     fun add(px: Double, py: Double) {
         x[n] = px.toFloat()
         y[n++] = py.toFloat()
+    }
+
+    fun move(dx: Float, dy: Float) {
+        for (i in 0 until n) {
+            x[i] += dx
+            y[i] += dy
+        }
+    }
+
+    private fun contains(px: Float, py: Float): Boolean {
+        var inside = false
+        var j = n - 1
+        for (i in 0 until n) {
+            if ((y[i] > py) != (y[j] > py) && px < (x[j] - x[i]) * (py - y[i]) / (y[j] - y[i]) + x[i]) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    /** The side of this shape that the line from (ax, ay) to (bx, by) crosses, or -1. Adds the crossing to [out]. */
+    private fun crossing(ax: Float, ay: Float, bx: Float, by: Float, out: Points): Int {
+        for (i in 0 until n) {
+            val j = if (i + 1 == n) 0 else i + 1
+            val ex = x[j] - x[i]
+            val ey = y[j] - y[i]
+            val across = (bx - ax) * ey - (by - ay) * ex
+            if (across == 0f) continue
+            val t = ((x[i] - ax) * ey - (y[i] - ay) * ex) / across
+            val u = ((x[i] - ax) * (by - ay) - (y[i] - ay) * (bx - ax)) / across
+            if (t in 0f..1f && u in 0f..1f) {
+                out.add((ax + (bx - ax) * t).toDouble(), (ay + (by - ay) * t).toDouble())
+                return i
+            }
+        }
+        return -1
+    }
+
+    /**
+     * Becomes the part of [shape] inside [area], when [shape] sticks out in exactly one place:
+     * the points inside, and then back along the edge of [area]. The two must go round in opposite directions.
+     * Returns false when it is not that simple.
+     */
+    fun overlap(shape: Points, area: Points): Boolean {
+        clear()
+        var start = -1
+        var length = 0
+        var last = area.contains(shape.x[shape.n - 1], shape.y[shape.n - 1])
+        for (i in 0 until shape.n) {
+            val here = area.contains(shape.x[i], shape.y[i])
+            if (here) length++
+            if (here && !last) {
+                if (start >= 0) return false
+                start = i
+            }
+            last = here
+        }
+        if (start < 0) return false
+        val m = shape.n
+        val a = (start - 1 + m) % m
+        val entry = area.crossing(shape.x[a], shape.y[a], shape.x[start], shape.y[start], this)
+        for (k in 0 until length) {
+            val i = (start + k) % m
+            add(shape.x[i].toDouble(), shape.y[i].toDouble())
+        }
+        val z = (start + length - 1) % m
+        val c = (z + 1) % m
+        val exit = area.crossing(shape.x[z], shape.y[z], shape.x[c], shape.y[c], this)
+        if (entry < 0 || exit < 0) return false
+        var i = exit
+        while (i != entry) {
+            add(area.x[i].toDouble(), area.y[i].toDouble())
+            i = (i - 1 + area.n) % area.n
+        }
+        return true
     }
 
     fun set(vararg xy: Double) {
