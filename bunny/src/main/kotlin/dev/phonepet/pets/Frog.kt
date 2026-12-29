@@ -1,5 +1,7 @@
 package dev.phonepet.pets
 
+import dev.phonepet.bunny.Food
+
 val FROG = Species(
     id = "frog",
     name = "Frog",
@@ -22,4 +24,5 @@ val FROG = Species(
         Coat("Berry", 0xF08C8C, 0xFFE7DC, 0xD9626B),
         Coat("Lemon", 0xF6D25E, 0xFFF7DC),
     ),
+    food = Food.FLY,
 )

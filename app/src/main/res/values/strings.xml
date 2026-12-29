@@ -79,7 +79,7 @@
 
     <string name="setting_pet">My pet</string>
     <string name="setting_week">My week</string>
-    <string name="setting_peek">Peek in while I scroll</string>
+    <string name="setting_peek">Come out while I scroll</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="present_title">A present! Your pet got something to wear.</string>
@@ -119,7 +119,7 @@
     </plurals>
 
     <!-- Peek -->
-    <string name="peek_title">Peek in while I scroll</string>
+    <string name="peek_title">Come out while I scroll</string>
     <string name="peek_body">I lean in from the edge of the apps you picked and look at you for a few seconds. The more tired I get, the more often I come.</string>
     <string name="peek_touch_title">Touch me</string>
     <string name="peek_touch">Tap me to say hello. Push me to the right and I go away for longer.</string>
@@ -130,6 +130,23 @@
     <string name="peek_help">Android asks you to allow Phone Pet to appear on top of other apps. Turn that switch on and come back.</string>
     <string name="peek_turn_on">Turn on</string>
     <string name="peek_turn_off">Turn off</string>
+    <string name="peek_over_title">When your time is up</string>
+    <string name="peek_over_body">I jump up and tell you. If you keep going, I come back every 15 minutes.</string>
+    <string name="call_title">Time’s up!</string>
+    <string name="call_body">That was your %1$s for today.</string>
+    <string name="call_title_more">Still here?</string>
+    <string name="call_body_more">You are %1$s over your limit. I’m not feeling well.</string>
+    <string name="call_stop">Stop now</string>
+    <string name="call_later">Not yet</string>
+    <string name="toy_feed">Feed</string>
+    <string name="toy_ball">Ball</string>
+    <string name="toy_talk">Talk</string>
+    <string name="toy_listening">Listening</string>
+    <string name="ask_peek_title">Shall I tell you when your time is up?</string>
+    <string name="ask_peek">I can jump up over the app you are in when you reach your limit.</string>
+    <string name="ask_peek_yes">Yes, show me how</string>
+    <string name="ask_peek_no">No thanks</string>
+    <string name="setting_sounds">Sounds</string>
     <string name="peek_left">left today</string>
     <string name="peek_over">too much</string>
     <string name="peek_channel">Peeking in</string>
@@ -145,7 +162,7 @@
     <string name="about_widget_title">The home screen widget</string>
     <string name="about_widget">It updates about every 15 minutes, and Android may make it wait longer to save battery. The time on it tells you how old it is. Tap that time to update it now.</string>
     <string name="about_private_title">Your privacy</string>
-    <string name="about_private">I use your phone’s own record of app time and only show it to you. I keep one short note a day for the diary, only on this phone. There is no internet permission, no account, no ads and no tracking.</string>
+    <string name="about_private">I use your phone’s own record of app time and only show it to you. I keep one short note a day for the diary, only on this phone. If you use Talk, I hear you only until I have said it back, and nothing is saved. There is no internet permission, no account, no ads and no tracking.</string>
     <string name="back">Back</string>
 
     <!-- Widget -->

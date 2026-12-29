@@ -7,9 +7,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -35,6 +37,8 @@ import androidx.compose.ui.res.stringResource
 import dev.phonepet.R
 import dev.phonepet.bunny.Bunny
 import dev.phonepet.bunny.Mood
+import dev.phonepet.bunny.Playground
+import dev.phonepet.bunny.Sound
 import dev.phonepet.pets.Outfit
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -43,6 +47,10 @@ import kotlin.math.hypot
 /** One living bunny, and where it stands on the screen. */
 @Stable
 class PetState(val bunny: Bunny, outfit: Outfit) {
+    val play = Playground(bunny)
+    /** How often the ball was kept in the air, to show it. */
+    var hits by mutableIntStateOf(0)
+        internal set
     internal val painter = PetPainter(outfit, phoneTriangles())
     internal var frame by mutableLongStateOf(0L)
     internal var place by mutableStateOf<LayoutCoordinates?>(null)
@@ -55,12 +63,17 @@ class PetState(val bunny: Bunny, outfit: Outfit) {
         return Offset((point.x - size.width / 2f) / scale, (point.y - size.height * FLOOR) / scale)
     }
 
+    internal fun sideIn(size: IntSize): Double = size.width / 2.0 / (size.height / BOX_HEIGHT) + SCREEN_EDGE
+
     /** How far the pet can go to each side before it touches the edge. */
     internal fun roomIn(size: IntSize): Double =
         (size.width / 2f / (size.height / BOX_HEIGHT) - HALF_PET).coerceAtLeast(0f).toDouble()
 
     internal companion object {
         private const val HALF_PET = 125f
+
+        /** The box has a small margin on the screen that toys may use. */
+        private const val SCREEN_EDGE = 20.0
 
         /** The box is this many drawing units high. Jumps may go above it. */
         const val BOX_HEIGHT = 470f
@@ -127,7 +140,11 @@ fun Modifier.watchedBy(pet: PetState): Modifier = this
 
 /** The pet. Tap it, or grab it, pull and let go. */
 @Composable
-fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor: Color = Look.floor, motion: Motion? = null) {
+fun Pet(
+    pet: PetState, description: String, modifier: Modifier = Modifier, floor: Color = Look.floor, motion: Motion? = null,
+    talk: Talk? = null, onSound: (Sound) -> Unit = {},
+) {
+    val noise by rememberUpdatedState(onSound)
     val touch = LocalHapticFeedback.current
     val hello = stringResource(R.string.pet_hello)
     val slop = LocalViewConfiguration.current.touchSlop / 2
@@ -146,7 +163,13 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor
                     if (shakes != motion.shakes) pet.bunny.shake()
                     shakes = motion.shakes
                 }
-                if (last != 0L) pet.bunny.step((now - last) / 1e9)
+                if (talk != null) {
+                    pet.bunny.listening = talk.mode == Talk.Mode.LISTENING
+                    pet.bunny.voice = if (talk.mode == Talk.Mode.SPEAKING) talk.level.toDouble() else null
+                }
+                if (last != 0L) pet.play.step((now - last) / 1e9)
+                pet.hits = pet.play.hits
+                pet.bunny.takeSound()?.let(noise)
                 last = now
                 val bump = pet.bunny.takeBump()
                 if (bump > .45) touch.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -161,6 +184,7 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor
             .onGloballyPositioned {
                 pet.place = it
                 pet.bunny.room = pet.roomIn(it.size)
+                pet.play.side = pet.sideIn(it.size)
             }
             .semantics {
                 contentDescription = description
@@ -171,6 +195,22 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val start = pet.units(down.position)
+                    if (pet.play.grab(start.x.toDouble(), start.y.toDouble())) {
+                        var moved = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (hypot(change.position.x - down.position.x, change.position.y - down.position.y) > slop) moved = true
+                                val now = pet.units(change.position)
+                                if (moved) pet.play.drag(now.x.toDouble(), now.y.toDouble())
+                                change.consume()
+                                if (!change.pressed) break
+                            }
+                        } finally {
+                            pet.play.release(tap = !moved)
+                        }
+                        return@awaitEachGesture
+                    }
                     if (abs(start.x - pet.bunny.x) > 200 || start.y < pet.bunny.py - 400) return@awaitEachGesture
                     val rubbing = Rubbing()
                     var pulling = false
@@ -181,7 +221,7 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor
                             val moved = change.position - down.position
                             if (!pulling && hypot(moved.x, moved.y) > slop) pulling = true
                             if (!change.pressed) {
-                                if (!pulling) pet.bunny.poke()
+                                if (!pulling) pet.bunny.touch(start.x.toDouble(), start.y.toDouble())
                                 break
                             }
                             if (pulling) {
@@ -203,6 +243,13 @@ fun Pet(pet: PetState, description: String, modifier: Modifier = Modifier, floor
                     translate(size.width / 2, size.height * PetState.FLOOR)
                     scale(scale, scale, Offset.Zero)
                 }) { with(pet.painter) { draw(pet.bunny, floor, scale) } }
+                pet.play.toy?.let { toy ->
+                    withTransform({
+                        translate(size.width / 2 + toy.x.toFloat() * scale, size.height * PetState.FLOOR + toy.y.toFloat() * scale)
+                        scale(scale, scale, Offset.Zero)
+                        rotate((toy.turn * 180 / Math.PI).toFloat(), Offset.Zero)
+                    }) { toy(toy.food) }
+                }
             },
     )
 }

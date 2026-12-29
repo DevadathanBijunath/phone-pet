@@ -25,8 +25,11 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.phonepet.MainActivity
 import dev.phonepet.R
+import dev.phonepet.bunny.Sound
 import dev.phonepet.data.Choices
+import dev.phonepet.data.PetSounds
 import dev.phonepet.data.PhoneUsage
+import dev.phonepet.health.LimitCall
 import dev.phonepet.health.PeekPlan
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.PetState
@@ -47,6 +50,8 @@ class PeekService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val windows by lazy { getSystemService(WindowManager::class.java) }
+    private val sounded = lazy { PetSounds(this) }
+    private val sounds by sounded
     private lateinit var usage: PhoneUsage
     private lateinit var choices: Choices
 
@@ -59,6 +64,7 @@ class PeekService : Service() {
     private var view: PeekView? = null
     private var shown: Reading.Known? = null
     private var looking = false
+    private var call: LimitView? = null
 
     private val look = object : Runnable {
         override fun run() {
@@ -97,6 +103,7 @@ class PeekService : Service() {
         stopLooking()
         unregisterReceiver(screen)
         worker.shutdown()
+        if (sounded.isInitialized()) sounds.close()
         super.onDestroy()
     }
 
@@ -109,6 +116,7 @@ class PeekService : Service() {
     private fun stopLooking() {
         looking = false
         main.removeCallbacks(look)
+        hangUp()
         plan.update(System.currentTimeMillis(), false, PetState.HEALTHY)
         remove()
     }
@@ -126,6 +134,8 @@ class PeekService : Service() {
     private fun decide(now: Long, reading: Reading.Known?) {
         if (!looking) return
         if (!allowed(this)) return stopSelf()
+        if (reading == null) hangUp() else if (call == null) callIfOver(now, reading)
+        if (call != null) return remove()
         val show = plan.update(now, reading != null, reading?.condition ?: PetState.HEALTHY)
         if (reading != null) shown = reading
         when {
@@ -136,15 +146,59 @@ class PeekService : Service() {
         }
     }
 
+    /** Stands up when the limit is reached, and again for every quarter of an hour after it. */
+    private fun callIfOver(now: Long, reading: Reading.Known) {
+        // A new day or a new limit starts again.
+        val key = "${reading.dayStart}/${reading.limit}/"
+        val last = choices.lastCall.takeIf { it.startsWith(key) }?.removePrefix(key)?.toIntOrNull() ?: -1
+        val due = LimitCall.due(reading.timeLeft, reading.overLimit, last) ?: return
+        val first = reading.overLimit < LimitCall.EVERY
+        val time = duration((if (first) reading.limit else reading.overLimit) / PetHealth.MINUTE).let { getString(it.id, *it.parts) }
+        val new = LimitView(
+            this, choices.outfit, mood(reading), calm(),
+            getString(if (first) R.string.call_title else R.string.call_title_more),
+            getString(if (first) R.string.call_body else R.string.call_body_more, time),
+            onStop = {
+                hangUp()
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+            onLater = {
+                hangUp()
+                plan.sendAway(System.currentTimeMillis())
+            },
+        )
+        val place = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        )
+        try {
+            windows.addView(new, place)
+            call = new
+            choices.lastCall = key + due
+            if (choices.sounds) sounds.play(Sound.SQUEAK)
+        } catch (e: WindowManager.BadTokenException) {
+            Log.w("PhonePet", "Could not call", e)
+        }
+    }
+
+    private fun hangUp() {
+        call?.let(windows::removeView)
+        call = null
+    }
+
+    private fun calm() = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
     private fun add(reading: Reading.Known) {
         val density = resources.displayMetrics.density
-        val calm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val over = reading.timeLeft == 0L
         val time = duration(if (over) reading.overLimit / PetHealth.MINUTE else roundedUp(reading.timeLeft))
         val number = getString(time.id, *time.parts)
         val label = getString(if (over) R.string.peek_over else R.string.peek_left)
         val new = PeekView(
-            this, choices.outfit, mood(reading), calm, number, label,
+            this, choices.outfit, mood(reading), calm(), number, label,
             onSentAway = {
                 plan.sendAway(System.currentTimeMillis())
                 view?.leave()

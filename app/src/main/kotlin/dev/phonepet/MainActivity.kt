@@ -1,19 +1,24 @@
 package dev.phonepet
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,13 +37,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.phonepet.data.Choices
 import dev.phonepet.data.DayNotes
+import dev.phonepet.data.Echo
 import dev.phonepet.data.MotionSensor
+import dev.phonepet.data.PetSounds
 import dev.phonepet.data.PhoneUsage
 import dev.phonepet.health.DayNote
 import dev.phonepet.health.PetHealth
@@ -57,6 +66,7 @@ import dev.phonepet.ui.Motion
 import dev.phonepet.ui.PeekPage
 import dev.phonepet.ui.isNight
 import dev.phonepet.ui.PetPage
+import dev.phonepet.ui.Talk
 import dev.phonepet.ui.WeekPage
 import dev.phonepet.ui.WelcomePage
 import dev.phonepet.ui.duration
@@ -176,6 +186,14 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
     }
 
     val motion = remember { Motion() }
+    val talk = remember { Talk() }
+    val echo = remember { Echo(talk) }
+    val petSounds = remember { PetSounds(context) }
+    var sounds by remember { mutableStateOf(choices.sounds) }
+    var noPeek by remember { mutableStateOf(choices.noPeek) }
+    val askForEars = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> if (yes) echo.toggle() }
+    DisposableEffect(Unit) { onDispose { petSounds.close() } }
+    LifecycleResumeEffect(screen) { onPauseOrDispose { echo.stop() } }
     val hour = remember(now) { LocalTime.now().let { it.hour + it.minute / 60f } }
     if (screen == Screen.HOME) {
         LaunchedEffect(lifecycle) {
@@ -228,7 +246,20 @@ private fun PhonePetApp(openUsageAccess: () -> Unit, openOverlaySwitch: () -> Un
             },
         )
         Screen.HOME -> HomePage(
-            reading, lastMood, outfit, Wear.earned(goodDays).size > presentsSeen, peek, motion, hour, now, { clockFormat.format(Date(it)) }, picked.size, limit,
+            reading, lastMood, outfit, Wear.earned(goodDays).size > presentsSeen, peek, motion, talk, sounds, !peek && !noPeek, hour, now, { clockFormat.format(Date(it)) }, picked.size, limit,
+            onSound = { if (sounds && talk.mode == Talk.Mode.QUIET) petSounds.play(it) },
+            onTalk = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) echo.toggle()
+                else askForEars.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            onSounds = {
+                sounds = !sounds
+                choices.sounds = sounds
+            },
+            onNoPeek = {
+                noPeek = true
+                choices.noPeek = true
+            },
             onAccess = { screen = Screen.ACCESS },
             onApps = { screen = Screen.APPS },
             onLimit = { screen = Screen.LIMIT },

@@ -159,6 +159,7 @@ fun PeekPage(on: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Unit, onBack: (
     Say(stringResource(R.string.peek_body), Look.body)
     Spacer(Modifier.height(24.dp))
     Column(Modifier.clip(RoundedCornerShape(24.dp)).background(Look.ground).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+        Fact(R.string.peek_over_title, R.string.peek_over_body)
         Fact(R.string.peek_touch_title, R.string.peek_touch)
         Fact(R.string.peek_see_title, R.string.peek_see)
         Fact(R.string.peek_battery_title, R.string.peek_battery)

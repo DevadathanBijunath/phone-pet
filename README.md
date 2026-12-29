@@ -4,10 +4,11 @@
 
 A small bunny that lives on your phone. You pick the apps you scroll too much and a daily limit. When you spend a long time in them, its ears droop and it gets sick. Take a break and it gets better.
 
-- **You can play with it.** Pick it up and throw it, and it tumbles and bounces off the sides. Tip the phone and it slides. Shake it and it gets dizzy. Stroke it and it closes its eyes.
+- **You can play with it.** Feed it, keep a ball in the air together, or talk and it says it back in a squeaky voice. Its nose, tummy, ears and feet all feel different. Pick it up and throw it, and it tumbles and bounces off the sides. Tip the phone and it slides. Shake it and it gets dizzy. Stroke it and it closes its eyes.
 - **It has a place to live.** The sky follows your clock, with a sun, a moon and stars. When the pet is sick, it rains.
 - **It always gets better.** No dying, no points to lose, no telling off.
 - **It lives on your home screen.** A widget shows the pet and the time you have left.
+- **It tells you when your time is up.** At your limit it jumps up over the app you are in. You can stop there, or carry on and see it again 15 minutes later.
 - **It peeks in while you scroll.** Turn it on, and the pet leans in from the edge of the apps you picked for a few seconds, holding up a note with the time you have left. The more tired it is, the more often it comes. Tap it to say hello, or push it away.
 - **It keeps a diary.** Your week as one small picture you can share. It never shows which apps you used.
 - **It gets presents.** A scarf, a flower, a crown: one for every few good days. A bad day takes nothing away.
@@ -31,7 +32,7 @@ For Android 8.0 and newer.
 | Tucked up in bed | from 1 hour 30 minutes |
 | Asleep | at night (23:00 to 07:00) when you leave your apps alone |
 
-After five minutes away it starts to recover, about 15 minutes' worth for each hour away at this limit. Past the limit it cannot get fully well on the same day, but a night's rest puts it right. Midnight starts a new count without wiping away a late night.
+After five minutes away it starts to recover, about 15 minutes' worth for each hour away at this limit. Food and games are only for fun and do not make it healthier. Past the limit it cannot get fully well on the same day, but a night's rest puts it right. Midnight starts a new count without wiping away a late night.
 
 The rules are in [`PetHealth.kt`](health/src/main/kotlin/dev/phonepet/health/PetHealth.kt). They are worked out from the phone's own history each time and never saved, so restarts, clock changes and a new limit cannot leave the pet stuck.
 
@@ -46,7 +47,8 @@ The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the 
 | Permission | Why |
 |---|---|
 | Usage access | To see which apps are open and for how long. Needed. |
-| Appear on top | Only for peeking in. Off until you turn it on. |
+| Appear on top | Only for peeking in and for telling you that your time is up. Off until you turn it on. |
+| Microphone | Only for Talk. Asked the first time you tap it. What it hears is played back and forgotten, never saved. |
 
 It has no internet permission, and it cannot see what is on your screen. Your choices and one short note a day are saved on your phone and nowhere else. Uninstalling the app deletes them.
 
@@ -68,7 +70,7 @@ Debug builds are slow by nature. To feel the real speed, build `:app:assembleFas
 Run the tests and checks:
 
 ```bash
-./gradlew :health:test :bunny:test :app:lintDebug
+./gradlew :health:test :bunny:test :app:testDebugUnitTest :app:lintDebug
 ```
 
 ## What is where

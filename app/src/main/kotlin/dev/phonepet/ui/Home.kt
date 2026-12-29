@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.phonepet.R
 import dev.phonepet.bunny.Mood
+import dev.phonepet.bunny.Sound
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
 import dev.phonepet.health.Unknown
@@ -58,11 +59,19 @@ fun HomePage(
     newPresent: Boolean,
     peek: Boolean,
     motion: Motion?,
+    talk: Talk,
+    sounds: Boolean,
+    /** Ask once if the pet may come out over other apps. */
+    askPeek: Boolean,
     hour: Float,
     now: Long,
     clock: (Long) -> String,
     appsPicked: Int,
     limitMinutes: Int,
+    onSound: (Sound) -> Unit,
+    onTalk: () -> Unit,
+    onSounds: () -> Unit,
+    onNoPeek: () -> Unit,
     onAccess: () -> Unit,
     onApps: () -> Unit,
     onLimit: () -> Unit,
@@ -88,17 +97,36 @@ fun HomePage(
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().height(PET_HEIGHT)) {
                 if (pet != null && reading != null) {
-                    Pet(pet, stringResource(R.string.pet_description, feeling(reading).text()), Modifier.fillMaxSize(), SHADOW, motion)
+                    Pet(pet, stringResource(R.string.pet_description, feeling(reading).text()), Modifier.fillMaxSize(), SHADOW, motion, talk, onSound)
+                    if (pet.hits > 1) Say(pet.hits.toString(), Look.number, Modifier.align(Alignment.TopStart).padding(start = 8.dp), if (isNight(hour)) Color(0xFFF6F2E9) else Color(0xFF22305F))
                 }
             }
             if (reading != null) {
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(26.dp))
+                if (pet != null) {
+                    val food = outfit.species.food
+                    ToyRow(food, talk, { pet.play.feed(food) }, { pet.play.throwBall() }, onTalk)
+                }
+                Spacer(Modifier.height(22.dp))
                 Headline(reading, onAccess, onApps)
                 Spacer(Modifier.height(24.dp))
                 if (reading is Reading.Known) {
                     Today(reading, now, clock)
                     Spacer(Modifier.height(12.dp))
                 }
+            }
+            if (askPeek && reading is Reading.Known) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Look.ground).padding(20.dp),
+                    Arrangement.spacedBy(6.dp),
+                ) {
+                    Say(stringResource(R.string.ask_peek_title), Look.label.copy(fontWeight = Look.title.fontWeight))
+                    Say(stringResource(R.string.ask_peek), Look.body)
+                    Spacer(Modifier.height(6.dp))
+                    BigButton(stringResource(R.string.ask_peek_yes), onPeek)
+                    QuietButton(stringResource(R.string.ask_peek_no), onNoPeek)
+                }
+                Spacer(Modifier.height(12.dp))
             }
             if (newPresent) {
                 Column(
@@ -116,6 +144,7 @@ fun HomePage(
                 Setting(stringResource(R.string.setting_pet), outfit.species.name, onPet)
                 Setting(stringResource(R.string.setting_week), "", onWeek)
                 Setting(stringResource(R.string.setting_peek), stringResource(if (peek) R.string.on else R.string.off), onPeek)
+                Setting(stringResource(R.string.setting_sounds), stringResource(if (sounds) R.string.on else R.string.off), onSounds)
                 Setting(stringResource(R.string.setting_about), "", onAbout)
             }
             Spacer(Modifier.height(24.dp))

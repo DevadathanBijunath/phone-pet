@@ -1,5 +1,7 @@
 package dev.phonepet.pets
 
+import dev.phonepet.bunny.Food
+
 /**
  * One kind of animal. To add your own, copy Cat.kt, change the numbers and add it to [ALL_PETS].
  * There is a guide with pictures in docs/make-a-pet.md.
@@ -30,6 +32,7 @@ class Species(
     val whiskers: Boolean = false,
     /** Where hats and the ice bag sit. */
     val top: Double = -250.0,
+    val food: Food = Food.CARROT,
 )
 
 /** Colours are written as 0xRRGGBB. */

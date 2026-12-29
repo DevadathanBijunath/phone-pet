@@ -14,6 +14,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Only for "Talk", where the pet says back what you said. Asked for the first time you tap it. Nothing is saved. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <!-- Lets the app list the apps in your launcher, and nothing else that is installed. -->
     <queries>
         <intent>
@@ -65,7 +71,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Shows the pet for a few seconds over the apps the person picked" />
+                android:value="Shows the pet for a few seconds over the apps the person picked, and tells them when their time limit is reached" />
         </service>
 
         <receiver

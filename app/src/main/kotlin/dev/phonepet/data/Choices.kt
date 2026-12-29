@@ -51,6 +51,20 @@ class Choices(context: Context) {
         get() = store.getBoolean("peek", false)
         set(value) = store.edit { putBoolean("peek", value) }
 
+    /** They said no to the pet coming out over other apps, so do not ask on the home screen again. */
+    var noPeek: Boolean
+        get() = store.getBoolean("no_peek", false)
+        set(value) = store.edit { putBoolean("no_peek", value) }
+
+    var sounds: Boolean
+        get() = store.getBoolean("sounds", true)
+        set(value) = store.edit { putBoolean("sounds", value) }
+
+    /** Which day and limit the pet last called "time is up" for, and how often. See LimitCall. */
+    var lastCall: String
+        get() = store.getString("last_call", null).orEmpty()
+        set(value) = store.edit { putString("last_call", value) }
+
     var diary: String
         get() = store.getString("diary", null).orEmpty()
         set(value) = store.edit { putString("diary", value) }

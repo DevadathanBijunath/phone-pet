@@ -68,9 +68,12 @@ class Ear internal constructor(val side: Int) {
     }
 }
 
-enum class BitKind { DUST, SNEEZE, HEART }
+enum class BitKind { DUST, SNEEZE, HEART, CRUMB }
 
-/** A puff of dust, a sneeze line or a little heart. */
+/** The noises it makes. The app decides how they sound. */
+enum class Sound { SQUEAK, GIGGLE, BOING, SNEEZE, MUNCH, WHEE, BUMP, HUFF, PURR }
+
+/** A puff of dust, a sneeze line, a little heart or a crumb. */
 class Bit internal constructor(
     val kind: BitKind, var x: Double, var y: Double, var vx: Double, var vy: Double,
     val radius: Double, val life: Double,
@@ -186,6 +189,38 @@ class Bunny(
     private var nextHeart = 0.0
     private var nextHop = 0.0
     private var bumpWaiting = 0.0
+    private var soundWaiting: Sound? = null
+
+    /** The place it hops back to, or towards a toy. */
+    internal var homeX = 0.0
+    private var pokes = 0
+    private var lastPoke = -9.0
+
+    /** Someone is talking to it: ears up and still. */
+    var listening = false
+        set(value) {
+            if (field == value) return
+            field = value
+            move = null
+            rest()
+            if (value) {
+                earL.to = min(earL.to, .06)
+                earR.to = min(earR.to, .06)
+                bendL.to = 0.0
+                bendR.to = 0.0
+                lookY.to = -.4
+                lean.to = .1
+                sy.to = mood.height * 1.05
+            }
+        }
+
+    /** How loud it is talking now, 0 to 1, or null when it is not. */
+    var voice: Double? = null
+        set(value) {
+            if (field != null && value == null) rest()
+            if (field == null && value != null) move = null
+            field = value
+        }
 
     private val spot = DoubleArray(2)
 
@@ -253,6 +288,74 @@ class Bunny(
         },
     )
 
+    /** A tap on one place. The nose, the tummy, the ears and the feet all feel different. */
+    fun touch(atX: Double, atY: Double) {
+        if (inAir || carried || dizzy > 0) return
+        pokes = if (t - lastPoke < 1.3) pokes + 1 else 1
+        lastPoke = t
+        if (mood == Mood.SLEEPING) return poke()
+        if (pokes >= 9 && !calm) {
+            pokes = 0
+            move = null
+            rest()
+            dizzy = 2.4
+            cue(Sound.WHEE)
+            return
+        }
+        val from = atX - x - px.v
+        val high = (atY - py) / (sy.v * (1 - melt.v * .36))
+        val (next, sound) = when {
+            pokes >= 5 -> Move.HUFF to Sound.HUFF
+            high < -215 -> Move.FLINCH to Sound.SQUEAK
+            high in -120.0..-68.0 && abs(from) < 28 -> Move.SNEEZE to null
+            high > -36 && abs(from) > 48 -> Move.FOOT to Sound.GIGGLE
+            high > -72 && abs(from) < 95 -> Move.GIGGLE to Sound.GIGGLE
+            else -> Move.BOOP to Sound.SQUEAK
+        }
+        play(next)
+        hopSide = if (from < 0) -1 else 1
+        if (sound != null) cue(sound)
+    }
+
+    /** It got something to eat. */
+    internal fun eat() {
+        play(Move.MUNCH)
+        cue(Sound.MUNCH)
+    }
+
+    /** Opens its mouth for food that comes near, or closes it again. */
+    internal fun wantsBite(near: Boolean) {
+        if (move == null && !held && !carried) open.to = if (near) .85 else .0
+    }
+
+    /** Stops it from starting something of its own while it plays. */
+    internal fun busy() {
+        nextIdle = max(nextIdle, t + .8)
+    }
+
+    /** Jumps up to a ball. */
+    internal fun leap() {
+        if (inAir || carried || held || move != null || dizzy > 0 || calm) return
+        sy.vel += 2.0
+        jump(430.0)
+    }
+
+    /** A ball hit it. */
+    internal fun knock(hard: Double) {
+        sy.vel -= hard * 3
+        bump(.2 + hard * .3)
+        cue(Sound.BOING)
+    }
+
+    internal val awake get() = mood != Mood.SLEEPING && dizzy <= 0
+
+    internal fun cue(sound: Sound) {
+        soundWaiting = sound
+    }
+
+    /** The noise it made since the last time this was asked, if any. */
+    fun takeSound(): Sound? = soundWaiting.also { soundWaiting = null }
+
     /** Grab the bunny and pull it this far. Pull far enough and its feet come off the floor. */
     fun pull(dx: Double, dy: Double) {
         if (!held && !carried) fromX = x
@@ -264,6 +367,7 @@ class Bunny(
             rest()
             sy.vel += 2.0
             bump(.35)
+            cue(Sound.SQUEAK)
         }
         if (carried) {
             heldX = (fromX + dx).coerceIn(-room, room)
@@ -300,6 +404,7 @@ class Bunny(
         spin = spinning.coerceIn(-13.0, 13.0)
         open.to = .8
         paws(-70.0, -66.0, 72.0, -72.0)
+        cue(Sound.WHEE)
     }
 
     /** The phone was shaken. */
@@ -320,6 +425,7 @@ class Bunny(
             move = null
             rest()
             nextHeart = t + .25
+            cue(Sound.PURR)
         }
         strokedUntil = t + .7
         nextIdle = t + 2
@@ -371,6 +477,12 @@ class Bunny(
     private fun tick(dt: Double) {
         t += dt
         val playing = move
+        if (listening) busy()
+        voice?.let {
+            busy()
+            open.to = it * 1.1
+            sy.to = mood.height * (1 + it * .09)
+        }
         if (dizzy > 0) {
             dizzy -= dt
             lean.to = sin(t * 6.5) * .17
@@ -458,6 +570,7 @@ class Bunny(
         sy.vel -= hard.coerceAtMost(1500.0) * .0062
         puff()
         if (thrown) bump(hard / 2200)
+        if (thrown && hard > 620) cue(Sound.BUMP)
         if (thrown && hard > 620) {
             vy = -hard * .4
             vx *= .72
@@ -505,7 +618,7 @@ class Bunny(
                 lean.to = 0.0
             }
             vx -= vx * (if (tipped) 1.6 else 7.0) * dt
-            if (!tipped && !held && move == null && dizzy <= 0 && joy.to == 0.0 && abs(x) > 1 && t > nextHop) goHome(dt)
+            if (!tipped && !held && move == null && dizzy <= 0 && joy.to == 0.0 && abs(x - homeX) > 1 && t > nextHop) goHome()
         }
         wasTipped = tipped
         x += vx * dt
@@ -520,17 +633,18 @@ class Bunny(
         }
     }
 
-    private fun goHome(dt: Double) {
-        if (calm || mood.melt > .3 || abs(x) < 26) {
+    private fun goHome() {
+        val far = x - homeX
+        if (calm || mood.melt > .15 || abs(far) < 26) {
             // Too tired to hop, or nearly there.
-            vx = (-x * 2.2).coerceIn(-90.0, 90.0)
-            if (abs(x) < 2) {
-                x = 0.0
+            vx = (-far * 2.2).coerceIn(-90.0, 90.0)
+            if (abs(far) < 2) {
+                x = homeX
                 vx = 0.0
             }
         } else {
             jump(330.0)
-            vx = (-x / .22).coerceIn(-430.0, 430.0)
+            vx = (-far / .22).coerceIn(-430.0, 430.0)
             sy.vel += 1.5
             nextHop = t + .42
             nextIdle = t + 1
@@ -588,7 +702,19 @@ class Bunny(
         }
     }
 
+    internal fun crumbs() {
+        if (calm) return
+        face(.0, -72.0, 1.35, spot)
+        for (i in 0..2) bits += Bit(BitKind.CRUMB, spot[0], spot[1], (random() - .5) * 190, 60 + random() * 70, 4 + random() * 3, .55)
+    }
+
+    internal fun hearts(n: Int) {
+        if (calm) return
+        repeat(n) { bits += Bit(BitKind.HEART, -60 + random() * 120, -225.0, (random() - .5) * 60, -95.0, 11 + random() * 6, 1.3) }
+    }
+
     internal fun sneezeLines() {
+        cue(Sound.SNEEZE)
         face(.0, -92.0, 1.35, spot)
         for (i in 0 until 7) {
             val a = PI * (.12 + i * .127)

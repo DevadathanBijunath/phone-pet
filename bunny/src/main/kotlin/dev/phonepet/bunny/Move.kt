@@ -137,6 +137,53 @@ enum class Move(internal val run: Bunny.(t: Double) -> Boolean) {
         }
         if (at(.3)) ears[1].speed[3] += 16.0
         t < 1.2
+    }),
+
+    // What it does when you touch it, never by itself.
+
+    /** Someone touched its ear. */
+    FLINCH({ t ->
+        val ear = ears[if (hopSide < 0) 0 else 1]
+        if (at(.0)) {
+            ear.speed[1] += hopSide * 30.0
+            lean.to = -hopSide * .2; lookX.to = hopSide * 1.0; lookY.to = -1.0; blink = 1.0; sy.to = .92
+        }
+        if (at(.22)) ear.speed[2] -= hopSide * 32.0
+        if (at(.75)) rest()
+        t < 1.1
+    }),
+    /** Ticklish tummy. */
+    GIGGLE({ t ->
+        if (t < 1.1) {
+            squint.to = 1.0; open.to = .55 + sin(t * 26) * .25
+            sy.to = .98 + sin(t * 26) * .07; lean.to = sin(t * 13) * .11
+            paws(-22.0, -58 + sin(t * 26) * 5, 24.0, -58 - sin(t * 26) * 5)
+        }
+        if (at(1.1)) rest()
+        t < 1.5
+    }),
+    /** Ticklish feet. */
+    FOOT({ t ->
+        if (at(.0)) { jump(310.0); lean.to = -hopSide * .16 }
+        if (t < .9) { foot.to = .5 + sin(t * 34) * .5; open.to = .7; squint.to = if (t < .3) 1.0 else .0 }
+        if (at(.9)) rest()
+        t < 1.2
+    }),
+    /** Enough poking. */
+    HUFF({ t ->
+        if (at(.0)) {
+            mouth = Mouth.FLAT; sy.to = .84; lookX.to = -hopSide * 1.3; lookY.to = -.5; lid.to = .5
+            earL.to += .5; earR.to += .5; lean.to = -hopSide * .12
+        }
+        if (at(.5)) { sy.to = 1.05 }
+        if (at(.8)) { sy.to = .9 }
+        t < 2.2
+    }),
+    MUNCH({ t ->
+        if (t < 1.5) { open.to = if (sin(t * 21) > 0) .6 else .0; lookY.to = .4; sy.to = 1 + sin(t * 21) * .03 }
+        if (at(.1) || at(.4) || at(.7) || at(1.0) || at(1.3)) crumbs()
+        if (at(1.5)) { rest(); sy.vel += 3.5; hearts(3) }
+        t < 2.1
     });
 
     companion object {

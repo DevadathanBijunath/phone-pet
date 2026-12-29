@@ -67,7 +67,7 @@ class BunnyTest {
     }
 
     @Test fun `every movement ends`() {
-        assertEquals(16, Move.entries.size)
+        assertEquals(21, Move.entries.size)
         for (move in Move.entries) {
             val bunny = Bunny(Mood.HEALTHY).apply { play(move) }
             var frames = 0

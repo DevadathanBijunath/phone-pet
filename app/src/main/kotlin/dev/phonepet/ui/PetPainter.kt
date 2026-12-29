@@ -170,6 +170,7 @@ class PetPainter(private val outfit: Outfit = Outfit(), triangles: Triangles? = 
                     THIN.toFloat(), StrokeCap.Round, alpha = alpha,
                 )
             }
+            BitKind.CRUMB -> drawCircle(CRUMB, bit.radius.toFloat(), offset(x, bit.y), alpha)
             BitKind.HEART -> {
                 val r = bit.radius * min(1.0, bit.t * 7)
                 val y = bit.y + b.py
@@ -603,6 +604,7 @@ class PetPainter(private val outfit: Outfit = Outfit(), triangles: Triangles? = 
 
         const val SOLID = 0xFF2B3C78.toInt()
 
+        val CRUMB = Color(0xFFF2B26B)
         val SIDES = intArrayOf(-1, 1)
         val ARM = Stroke(30f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val ARM_EDGE = Stroke((30 + WIDTH * 1.9).toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
