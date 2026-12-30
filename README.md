@@ -4,12 +4,17 @@
 
 A small bunny that lives on your phone. You pick the apps you scroll too much and a daily limit. When you spend a long time in them, its ears droop and it gets sick. Take a break and it gets better.
 
+When your time is up, it tucks the app into bed:
+
+![The timer reaches zero, the bunny comes up yawning and pulls a red blanket over the app. A small tug on the blanket is lost, a long pull wins, and Good night turns the sky dark](docs/blanket.gif)
+
 - **You can play with it.** Feed it, keep a ball in the air together, or talk and it says it back in a squeaky voice. Its nose, tummy, ears and feet all feel different. Pick it up and throw it, and it tumbles and bounces off the sides. Tip the phone and it slides. Shake it and it gets dizzy. Stroke it and it closes its eyes.
 - **It has a place to live.** The sky follows your clock, with a sun, a moon and stars. When the pet is sick, it rains.
 - **It always gets better.** No dying, no points to lose, no telling off.
 - **It lives on your home screen.** A widget shows the pet and the time you have left.
 - **It keeps the time in your apps.** Turn it on, and the pet sits at the bottom of the apps you picked with a running clock. Drag it anywhere, tap it to play, or flick it away.
-- **It tells you when your time is up.** At your limit it jumps up big over the app you are in. You can stop there, or carry on and see it again every 10 minutes.
+- **It tucks your app into bed.** At your limit the pet comes up, yawns and pulls a blanket over the app you are in. Tap **Good night** and it falls asleep, and you are back on your home screen. Tap **5 more minutes**, or pull the blanket all the way down and win them. Let go too early and the pet pulls it back up.
+- **It comes back, but it never traps you.** After "5 more minutes" the pet is back when you have used the app for 5 more. If you go on without asking for them, it comes every 10 minutes. Home and Back always work, and the blanket makes room for calls, alarms and the lock screen.
 - **It keeps a diary.** Your week as one small picture you can share. It never shows which apps you used.
 - **It gets presents.** A scarf, a flower, a crown: one for every few good days. A bad day takes nothing away.
 - **It can be your own.** Pick a bunny, a cat or a frog, or [make a new pet](docs/make-a-pet.md).
@@ -56,7 +61,7 @@ The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the 
 | Permission | Why |
 |---|---|
 | Usage access | To see which apps are open and for how long. Needed. |
-| Appear on top | Only for the timer in your apps and for telling you that your time is up. Off until you turn it on. |
+| Appear on top | Only for the timer in your apps and for the blanket when your time is up. Off until you turn it on. |
 | Microphone | Only for Talk. Asked the first time you tap it. What it hears is played back and forgotten, never saved. |
 | Run in the background and start with the phone | Only for the timer in your apps. Android gives these without asking, and they are not used while the timer is off. |
 
