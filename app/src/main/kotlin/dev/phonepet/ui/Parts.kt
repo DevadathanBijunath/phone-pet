@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phonepet.R
 
+/** The colours and letter sizes of the app. The colours come from res/values and res/values-night. */
 object Look {
     val background @Composable get() = colorResource(R.color.background)
     val ground @Composable get() = colorResource(R.color.ground)
@@ -40,9 +41,14 @@ object Look {
     val used @Composable get() = colorResource(R.color.used)
     val floor @Composable get() = colorResource(R.color.floor)
 
-    val number = TextStyle(fontSize = 56.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
-    val title = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+    val number = TextStyle(
+        fontSize = 56.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp,
+    )
+    val title = TextStyle(
+        fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,
+    )
     val label = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
+    val strong = label.copy(fontWeight = FontWeight.Bold)
     val body = TextStyle(fontSize = 17.sp, lineHeight = 25.sp)
     val small = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
 }
@@ -53,14 +59,23 @@ fun Words.text(): String {
     return stringResource(id, *filled)
 }
 
+/** A light card with round corners, like the ones on the home screen. */
 @Composable
-fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Look.ink, align: TextAlign = TextAlign.Start) =
-    BasicText(text, modifier, style.copy(
-        color = color,
-        textAlign = align,
-        // Centred lines look better when they are about the same length.
-        lineBreak = if (align == TextAlign.Center) LineBreak.Heading else LineBreak.Paragraph,
-    ))
+fun Modifier.card(): Modifier = clip(RoundedCornerShape(24.dp)).background(Look.ground).padding(20.dp)
+
+/** Any text in the app. */
+@Composable
+fun Say(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Look.ink,
+    align: TextAlign = TextAlign.Start,
+) {
+    // Centred lines look better when they are about the same length.
+    val lineBreak = if (align == TextAlign.Center) LineBreak.Heading else LineBreak.Paragraph
+    BasicText(text, modifier, style.copy(color = color, textAlign = align, lineBreak = lineBreak))
+}
 
 @Composable
 fun Title(text: String, modifier: Modifier = Modifier) =
@@ -86,7 +101,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Say(text, Look.label.copy(fontWeight = FontWeight.Bold), color = Look.background, align = TextAlign.Center)
+        Say(text, Look.strong, color = Look.background, align = TextAlign.Center)
     }
 }
 

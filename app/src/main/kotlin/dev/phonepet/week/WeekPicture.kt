@@ -21,7 +21,14 @@ import java.io.File
 class WeekDay(val name: String, val time: String, val mood: Mood?)
 
 /** The week as one page of a paper diary. It never says which apps were used. */
-fun weekPicture(outfit: Outfit, title: String, subtitle: String, days: List<WeekDay>, summary: String, footer: String): Bitmap {
+fun weekPicture(
+    outfit: Outfit,
+    title: String,
+    subtitle: String,
+    days: List<WeekDay>,
+    summary: String,
+    footer: String,
+): Bitmap {
     val picture = createBitmap(WIDTH, HEIGHT)
     val canvas = Canvas(picture)
     canvas.drawColor(PAPER)
@@ -35,18 +42,19 @@ fun weekPicture(outfit: Outfit, title: String, subtitle: String, days: List<Week
     canvas.drawText(subtitle, WIDTH / 2f, 188f, text(36f, false, SOFT))
 
     val stamp = PetStamp(outfit)
-    val floor = Color(0xFFDAD8D6)
+    val emptyFloor = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FLOOR }
     days.forEachIndexed { i, day ->
         val x = MARGIN + CELL * (i % 3 + .5f)
         val y = TOP + ROW * (i / 3)
         if (day.mood != null) {
-            stamp.draw(canvas, stillPet(outfit, day.mood), x - 6, y + 236, .62f, floor)
+            stamp.draw(canvas, stillPet(outfit, day.mood), x - 6, y + 236, .62f, Color(FLOOR))
         } else {
-            canvas.drawOval(x - 90, y + 230, x + 90, y + 244, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFDAD8D6.toInt() })
+            canvas.drawOval(x - 90, y + 230, x + 90, y + 244, emptyFloor)
         }
         canvas.drawText(day.name, x, y + 292, text(36f, true))
         canvas.drawText(day.time, x, y + 332, text(30f, false, SOFT))
     }
+    // Seven days leave room for two more, and the summary goes there: a big number and a few words.
     val left = MARGIN + CELL * 2
     val lines = summary.split("\n")
     canvas.drawText(lines[0], left, TOP + ROW * 2 + 190, text(120f, true))
@@ -55,6 +63,7 @@ fun weekPicture(outfit: Outfit, title: String, subtitle: String, days: List<Week
     return picture
 }
 
+/** Makes the letters smaller when the text is wider than [width]. */
 private fun fit(paint: Paint, text: String, width: Float) = paint.apply {
     val wide = measureText(text)
     if (wide > width) textSize *= width / wide
@@ -74,6 +83,7 @@ fun shareIntent(context: Context, picture: Bitmap): Intent {
     return Intent.createChooser(send, context.getString(R.string.week_share))
 }
 
+// Everything is in pixels. The days are in cells, three in a row.
 private const val WIDTH = 1080
 private const val HEIGHT = 1350
 private const val MARGIN = 45f
@@ -83,3 +93,4 @@ private const val ROW = 350f
 private const val PAPER = 0xFFF3EFE6.toInt()
 private const val INK = 0xFF22305F.toInt()
 private const val SOFT = 0xFF5B6485.toInt()
+private const val FLOOR = 0xFFDAD8D6.toInt()
