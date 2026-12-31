@@ -13,7 +13,10 @@ import kotlin.math.sqrt
  * The pet tucks the app you are in into bed: it comes up, yawns and pulls a blanket over the screen.
  * You can press a button, or pull the blanket down. The pet pulls back.
  *
- * Places are parts of the screen: x and y go from 0 to 1, with y = 0 at the top. So turning the phone changes nothing here.
+ * This is only the story and its numbers. BedPainter draws it, and BedtimeView passes on the touches.
+ *
+ * Places are parts of the screen: x and y go from 0 to 1, with y = 0 at the top.
+ * So turning the phone changes nothing here.
  */
 class Bedtime(val pet: Bunny) {
     enum class Stage {
@@ -39,7 +42,7 @@ class Bedtime(val pet: Bunny) {
     /** How much of the screen the blanket covers. Below 0 it is under the screen. */
     var cover = if (calm) REST else START
         private set
-    private var speed = 0.0
+    private var coverSpeed = 0.0
     /** 0 is day, [DUSK] is a little darker, 1 is night. */
     var dark = if (calm) DUSK else 0.0
         private set
@@ -50,7 +53,10 @@ class Bedtime(val pet: Bunny) {
     var won = false
         private set
 
-    /** The upper edge of the blanket, from left to right: how far each place hangs down, in 340ths of the width. */
+    /**
+     * The upper edge of the blanket, from left to right: how far each place hangs down.
+     * One unit is a 340th of the screen's width.
+     */
     val edge = DoubleArray(EDGE)
     private val edgeSpeed = DoubleArray(EDGE)
 
@@ -66,10 +72,12 @@ class Bedtime(val pet: Bunny) {
     /** How hard you pull, 0 to 1. */
     var tug = 0.0
         private set
+    private var fingerX = 0.0
+    private var fingerY = 0.0
+    /** Where the finger and the blanket were when it took hold. */
     private var fromY = 0.0
     private var fromCover = 0.0
-    private var x = 0.0
-    private var y = 0.0
+    /** How far the blanket goes for each bit the finger moves. */
     private var gain = GAIN
     private var time = 0.0
 
@@ -78,7 +86,11 @@ class Bedtime(val pet: Bunny) {
     }
 
     /** Never later than [BUTTONS_LATEST], whatever the blanket is doing. */
-    val showsButtons get() = stage == Stage.TUCK && (calm || age >= BUTTONS_LATEST || (age > UP_AT && cover > rest * .75))
+    val showsButtons: Boolean
+        get() {
+            val nearlyUp = age > UP_AT && cover > rest * .75
+            return stage == Stage.TUCK && (calm || nearlyUp || age >= BUTTONS_LATEST)
+        }
 
     /** The night has lasted long enough. Time to go to the home screen. */
     val nightIsOver get() = stage == Stage.NIGHT && age >= if (calm) CALM_NIGHT else NIGHT
@@ -87,14 +99,19 @@ class Bedtime(val pet: Bunny) {
     val moving get() = stage != Stage.GONE && (!calm || held || stage != Stage.TUCK)
 
     /** Everything has settled and only the pet breathes. */
-    val quiet get() = stage == Stage.TUCK && !held && age > 3 && abs(speed) < .004 && abs(cover - rest) < .004
+    val quiet: Boolean
+        get() {
+            val settled = abs(coverSpeed) < .004 && abs(cover - rest) < .004
+            return stage == Stage.TUCK && !held && age > 3 && settled
+        }
 
     /** A finger comes down. Returns true when it has the blanket. */
     fun grab(x: Double, y: Double): Boolean {
-        if (stage != Stage.TUCK || !showsButtons || y < 1 - cover - .04) return false
+        val onBlanket = y >= 1 - cover - .04
+        if (!showsButtons || !onBlanket) return false
         held = true
-        this.x = x
-        this.y = y
+        fingerX = x
+        fingerY = y
         fromY = y
         fromCover = cover
         // From wherever you took hold, the last bit of the screen is always enough to win.
@@ -103,8 +120,8 @@ class Bedtime(val pet: Bunny) {
     }
 
     fun drag(x: Double, y: Double) {
-        this.x = x
-        this.y = y
+        fingerX = x
+        fingerY = y
     }
 
     /** The finger decides, not the blanket, which comes a little behind it. */
@@ -120,7 +137,7 @@ class Bedtime(val pet: Bunny) {
     }
 
     /** Where the finger wants the blanket to be. */
-    private val wanted get() = min(fromCover - (y - fromY) * gain, HIGHEST)
+    private val wanted get() = min(fromCover - (fingerY - fromY) * gain, HIGHEST)
 
     private fun drop() {
         if (!held) return
@@ -167,7 +184,7 @@ class Bedtime(val pet: Bunny) {
         if (seconds <= 0 || stage == Stage.GONE) return
         age += seconds
         val dt = min(seconds, LONGEST)
-        val n = max(1, ceil(dt * 120).toInt())
+        val n = max(1, ceil(dt * TICKS_PER_SECOND).toInt())
         repeat(n) {
             if (stage != Stage.GONE) tick(dt / n)
             pet.step(dt / n)
@@ -176,44 +193,59 @@ class Bedtime(val pet: Bunny) {
 
     private fun tick(dt: Double) {
         time += dt
-        var to = when (stage) {
-            Stage.TUCK -> if (calm || age >= UP_AT) rest else if (age < .5) .05 else .1
-            Stage.NIGHT -> rest - .06
-            else -> UNDER
-        }
-        var stiff = if (stage == Stage.TUCK) 34.0 else 60.0
-        if (held) {
-            tug = ((y - fromY) * 2.2).coerceIn(0.0, 1.0)
-            to = wanted
-            if (tug > .15 && !calm) to += sin(time * 38) * .008 * tug
-            stiff = 260.0
-            if (!calm) pet.pull(sin(time * 30) * 5 * tug, -40 - 90 * tug)
-        }
+        val target = if (held) pullTarget() else restTarget()
         if (calm) {
-            cover = to
-            speed = 0.0
+            cover = target
+            coverSpeed = 0.0
         } else {
-            speed += (stiff * (to - cover) - sqrt(stiff) * 1.5 * speed) * dt
-            cover += speed * dt
-            val target = when (stage) { Stage.TUCK -> DUSK; Stage.NIGHT -> 1.0; else -> 0.0 }
-            dark += (target - dark) * min(1.0, dt * if (stage == Stage.DROP) 6.0 else 2.4)
+            val stiffness = if (held) 260.0 else if (stage == Stage.TUCK) 34.0 else 60.0
+            coverSpeed += (stiffness * (target - cover) - sqrt(stiffness) * 1.5 * coverSpeed) * dt
+            cover += coverSpeed * dt
+            changeLight(dt)
             wave(dt)
         }
         if (held && cover < WIN) win()
         if (stage == Stage.DROP && (cover < -.3 || age > DROP)) go(Stage.GONE)
     }
 
+    /** Where the blanket wants to be when nobody holds it. It peeks up a little before the yawn is over. */
+    private fun restTarget() = when (stage) {
+        Stage.TUCK -> if (calm || age >= UP_AT) rest else if (age < .5) .05 else .1
+        Stage.NIGHT -> rest - .06
+        else -> UNDER
+    }
+
+    /** Where your finger wants it. The harder you pull, the more the pet stretches and the blanket shakes. */
+    private fun pullTarget(): Double {
+        tug = ((fingerY - fromY) * 2.2).coerceIn(0.0, 1.0)
+        if (calm) return wanted
+        pet.pull(sin(time * 30) * 5 * tug, -40 - 90 * tug)
+        return if (tug > .15) wanted + sin(time * 38) * .008 * tug else wanted
+    }
+
+    private fun changeLight(dt: Double) {
+        val target = when (stage) {
+            Stage.TUCK -> DUSK
+            Stage.NIGHT -> 1.0
+            else -> 0.0
+        }
+        val pace = if (stage == Stage.DROP) 6.0 else 2.4
+        dark += (target - dark) * min(1.0, dt * pace)
+    }
+
     /** The edge is a string of weights: it swings when the blanket moves, and stretches at the finger. */
     private fun wave(dt: Double) {
         val breeze = if (stage == Stage.TUCK) 160.0 else 90.0
         for (i in 0 until EDGE) {
-            val u = i / (EDGE - 1.0)
+            val along = i / (EDGE - 1.0)
             val here = edge[i]
             val beside = (edge[max(0, i - 1)] + edge[min(EDGE - 1, i + 1)]) / 2
+            // Back to straight, along with its neighbours, and slower and slower.
+            // On the second line: the blanket's own movement, and a breeze.
             var force = -120 * here + 420 * (beside - here) - 7 * edgeSpeed[i] +
-                speed * HIGH * 5 * sin(u * PI) + sin(time * 2 + i * .8) * breeze
+                coverSpeed * HIGH * 5 * sin(along * PI) + sin(time * 2 + i * .8) * breeze
             if (held) {
-                val far = (u - x) * 6
+                val far = (along - fingerX) * 6
                 force += 5200 * exp(-far * far) * tug
             }
             edgeSpeed[i] += force * dt
@@ -222,6 +254,7 @@ class Bedtime(val pet: Bunny) {
     }
 
     companion object {
+        /** How many points the edge has. */
         const val EDGE = 15
         const val DUSK = .42
         /** Pull it down to here and you win. */
@@ -235,6 +268,7 @@ class Bedtime(val pet: Bunny) {
         private const val UNDER = -.36
         /** When the blanket comes all the way up, after the yawn. */
         private const val UP_AT = 1.4
+        private const val TICKS_PER_SECOND = 120
         private const val GAIN = .82
         private const val MOST_GAIN = 2.2
         private const val NIGHT = 2.8

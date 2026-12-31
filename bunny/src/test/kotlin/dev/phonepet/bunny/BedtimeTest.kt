@@ -103,9 +103,9 @@ class BedtimeTest {
     @Test fun `the pet stretches while you pull`() {
         val b = bed()
         b.run(4.5)
-        val before = b.pet.sy.v
+        val before = b.pet.stretch.now
         b.pullTo(.85, seconds = .8)
-        assertTrue(b.pet.sy.v > before + .1)
+        assertTrue(b.pet.stretch.now > before + .1)
     }
 
     @Test fun `good night makes it dark, and then it is over`() {
@@ -190,7 +190,10 @@ class BedtimeTest {
         b.grab(.5, .6)
         val seen = HashSet<Double>()
         b.drag(.5, .7)
-        repeat(30) { b.step(1 / 60.0); seen += b.cover }
+        repeat(30) {
+            b.step(1 / 60.0)
+            seen += b.cover
+        }
         assertEquals(1, seen.size) // No tugging shake.
         assertTrue(b.edge.all { it == .0 })
         b.letGo()

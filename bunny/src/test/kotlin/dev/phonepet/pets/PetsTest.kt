@@ -21,9 +21,11 @@ class PetsTest {
 
     @Test fun `every pet can be drawn`() {
         for (pet in ALL_PETS) {
-            assertTrue("${pet.id}: body needs 6 to 18 corners", pet.body.size % 2 == 0 && pet.body.size / 2 in 6..18)
+            val corners = pet.body.size / 2
+            val heights = pet.body.filterIndexed { i, _ -> i % 2 == 1 }
+            assertTrue("${pet.id}: body needs 6 to 18 corners", pet.body.size % 2 == 0 && corners in 6..18)
             assertTrue("${pet.id}: go round the body clockwise", turn(pet.body) > 0)
-            assertTrue("${pet.id}: stand on the floor", pet.body.filterIndexed { i, _ -> i % 2 == 1 }.all { it <= 0 && it > -330 })
+            assertTrue("${pet.id}: stand on the floor", heights.all { it <= 0 && it > -330 })
             assertTrue("${pet.id}: needs a coat", pet.coats.isNotEmpty())
             pet.ears?.let { assertEquals("${pet.id}: ears need six widths", 6, it.width.size) }
             assertEquals("${pet.id}: stripes are four numbers each", 0, pet.stripes.size % 4)

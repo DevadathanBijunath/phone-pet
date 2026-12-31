@@ -9,7 +9,10 @@ import kotlin.math.abs
 
 class PlaygroundTest {
     private fun place(mood: Mood = Mood.HEALTHY) = Playground(Bunny(mood).apply { room = 180.0 })
-    private fun Playground.wait(seconds: Double, each: () -> Unit = {}) = repeat((seconds * 60).toInt()) { step(1 / 60.0); each() }
+    private fun Playground.wait(seconds: Double, each: () -> Unit = {}) = repeat((seconds * 60).toInt()) {
+        step(1 / 60.0)
+        each()
+    }
 
     @Test fun `a well pet fetches its food and then goes home`() {
         repeat(20) {
@@ -66,7 +69,12 @@ class PlaygroundTest {
     }
 
     @Test fun `each place feels different`() {
-        fun moveAt(x: Double, y: Double) = Bunny(Mood.HEALTHY).apply { step(.02); touch(x, y) }.move
+        fun moveAt(x: Double, y: Double): Move? {
+            val pet = Bunny(Mood.HEALTHY)
+            pet.step(.02)
+            pet.touch(x, y)
+            return pet.move
+        }
         assertEquals(Move.SNEEZE, moveAt(.0, -92.0))
         assertEquals(Move.GIGGLE, moveAt(10.0, -45.0))
         assertEquals(Move.FOOT, moveAt(82.0, -8.0))
@@ -78,7 +86,10 @@ class PlaygroundTest {
         val pet = Bunny(Mood.HEALTHY)
         val seen = List(9) {
             pet.touch(10.0, -45.0)
-            pet.move.also { pet.step(.05); pet.step(.05) }
+            val move = pet.move
+            pet.step(.05)
+            pet.step(.05)
+            move
         }
         assertEquals(Move.GIGGLE, seen[3])
         assertEquals(Move.HUFF, seen[4])
@@ -93,9 +104,9 @@ class PlaygroundTest {
         pet.listening = false
         pet.voice = .8
         repeat(20) { pet.step(1 / 60.0) }
-        assertTrue(pet.open.v > .5)
+        assertTrue(pet.mouthOpen.now > .5)
         pet.voice = null
         repeat(40) { pet.step(1 / 60.0) }
-        assertEquals(0.0, pet.open.v, .1)
+        assertEquals(0.0, pet.mouthOpen.now, .1)
     }
 }

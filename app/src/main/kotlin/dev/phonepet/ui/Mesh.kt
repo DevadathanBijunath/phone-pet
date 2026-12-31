@@ -30,6 +30,7 @@ internal class Mesh(private val triangles: Triangles) {
         corners = 0
     }
 
+    /** Makes sure that [more] points still fit. */
     private fun room(more: Int) {
         if (used + more > MOST || corners + more * 6 > order.size) flush()
     }
@@ -49,7 +50,11 @@ internal class Mesh(private val triangles: Triangles) {
 
     fun beginLine(rows: Int) = room(rows * 4)
 
-    /** One cut across a line: clear, solid, solid, clear. [joined] connects it to the cut before. */
+    /**
+     * One cut across a line, with four points on it: clear, solid, solid, clear.
+     * (cx, cy) is its middle, (sx, sy) points sideways, and [half] is half the line's width.
+     * [joined] connects it to the cut before.
+     */
     fun row(cx: Float, cy: Float, sx: Float, sy: Float, half: Float, color: Int, joined: Boolean) {
         val inner = max(0f, half - pixel / 2)
         val outer = half + pixel / 2
@@ -68,7 +73,7 @@ internal class Mesh(private val triangles: Triangles) {
     private val before = IntArray(MOST_SIDES)
     private val hollow = BooleanArray(MOST_SIDES)
 
-    /** Fills a shape of [n] points by cutting off one corner after another. */
+    /** Fills a shape of [n] points, moved by (dx, dy), by cutting off one corner after another. */
     fun fill(xs: FloatArray, ys: FloatArray, n: Int, dx: Float, dy: Float, color: Int) {
         if (n < 3) return
         room(n * 2)
@@ -80,6 +85,7 @@ internal class Mesh(private val triangles: Triangles) {
         val turn = if (area > 0) 1f else -1f
         val first = used
         val clear = color and 0xFFFFFF
+        // Two points at each corner: a solid one just inside and a clear one just outside.
         for (i in 0 until n) {
             val a = if (i == 0) n - 1 else i - 1
             val c = if (i + 1 == n) 0 else i + 1
@@ -93,6 +99,7 @@ internal class Mesh(private val triangles: Triangles) {
             before[i] = a
             next[i] = c
         }
+        // The edge that fades out.
         for (i in 0 until n) {
             val a = first + i * 2
             val b = first + next[i] * 2
@@ -125,6 +132,7 @@ internal class Mesh(private val triangles: Triangles) {
         triangle(first + before[i] * 2, first + i * 2, first + next[i] * 2)
     }
 
+    /** Which way the line from a to b to c bends: above 0 to one side, below 0 to the other. */
     private fun bend(x: FloatArray, y: FloatArray, a: Int, b: Int, c: Int) =
         (x[b] - x[a]) * (y[c] - y[b]) - (y[b] - y[a]) * (x[c] - x[b])
 
@@ -132,9 +140,11 @@ internal class Mesh(private val triangles: Triangles) {
     private fun empty(x: FloatArray, y: FloatArray, a: Int, b: Int, c: Int, turn: Float): Boolean {
         var p = next[c]
         while (p != a) {
-            if (hollow[p] && bend(x, y, a, b, p) * turn >= 0 && bend(x, y, b, c, p) * turn >= 0 && bend(x, y, c, a, p) * turn >= 0) {
-                return false
-            }
+            val inside = hollow[p] &&
+                bend(x, y, a, b, p) * turn >= 0 &&
+                bend(x, y, b, c, p) * turn >= 0 &&
+                bend(x, y, c, a, p) * turn >= 0
+            if (inside) return false
             p = next[p]
         }
         return true

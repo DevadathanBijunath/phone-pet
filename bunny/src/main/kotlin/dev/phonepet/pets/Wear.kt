@@ -16,4 +16,8 @@ enum class Wear(val goodDays: Int, val onHead: Boolean) {
 }
 
 /** How a pet looks: the animal, its colours and what it wears. */
-data class Outfit(val species: Species = BUNNY, val coat: Coat = species.coats.first(), val wear: Wear? = null)
+data class Outfit(
+    val species: Species = BUNNY,
+    val coat: Coat = species.coats.first(),
+    val wear: Wear? = null,
+)

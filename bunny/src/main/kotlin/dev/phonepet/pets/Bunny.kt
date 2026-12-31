@@ -9,9 +9,14 @@ val BUNNY = Species(
     ),
     // Round one eye and up into the ear.
     patch = doubleArrayOf(
-        36.0, -250.0, 32.0, -190.0, 27.0, -140.0, 40.0, -100.0, 76.0, -84.0, 112.0, -100.0, 128.0, -140.0, 150.0, -180.0, 110.0, -250.0,
+        36.0, -250.0, 32.0, -190.0, 27.0, -140.0, 40.0, -100.0, 76.0, -84.0, 112.0, -100.0,
+        128.0, -140.0, 150.0, -180.0, 110.0, -250.0,
     ),
-    ears = Ears(length = 1.0, width = doubleArrayOf(21.0, 27.0, 31.0, 31.0, 27.0, 19.0), rightIsSecond = true),
+    ears = Ears(
+        length = 1.0,
+        width = doubleArrayOf(21.0, 27.0, 31.0, 31.0, 27.0, 19.0),
+        rightIsSecond = true,
+    ),
     tail = Tail.PUFF,
     coats = listOf(
         Coat("Caramel", 0xFFFFFF, 0xF2A33C),

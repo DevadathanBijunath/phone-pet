@@ -19,7 +19,10 @@ class PetStamp(outfit: Outfit, quick: Boolean = false) {
     private val scope = CanvasDrawScope()
     private val painter = PetPainter(outfit, if (quick) phoneTriangles() else null)
 
-    /** @param x and [y] where the floor under the pet's middle is. @param turn in degrees */
+    /**
+     * The floor under the pet's middle is at ([x], [y]).
+     * @param turn in degrees
+     */
     fun draw(canvas: Canvas, pet: Bunny, x: Float, y: Float, scale: Float, floor: Color, turn: Float = 0f) {
         val size = Size(canvas.width.toFloat(), canvas.height.toFloat())
         scope.draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(canvas), size) {
@@ -39,5 +42,6 @@ fun stillPet(outfit: Outfit, mood: Mood): Bunny = bodyOf(outfit, mood, calm = tr
 
 /** A square picture for the widget. The shadow is see-through, so it fits light and dark. */
 fun petPicture(outfit: Outfit, mood: Mood, pixels: Int): Bitmap = createBitmap(pixels, pixels).also {
-    PetStamp(outfit).draw(Canvas(it), stillPet(outfit, mood), pixels * .48f, pixels * .95f, pixels / 420f, SHADOW)
+    val pet = stillPet(outfit, mood)
+    PetStamp(outfit).draw(Canvas(it), pet, pixels * .48f, pixels * .95f, pixels / 420f, SHADOW)
 }

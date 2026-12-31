@@ -7,7 +7,10 @@ import org.junit.Test
 import kotlin.math.abs
 
 class BunnyTest {
-    private fun Bunny.run(seconds: Double, each: () -> Unit = {}) = repeat((seconds * 60).toInt()) { step(1 / 60.0); each() }
+    private fun Bunny.run(seconds: Double, each: () -> Unit = {}) = repeat((seconds * 60).toInt()) {
+        step(1 / 60.0)
+        each()
+    }
 
     @Test fun `every pose matches the shared bunny`() {
         val poses = Json(javaClass.getResource("/golden.json")!!.readText()).read()["poses"] as List<*>
@@ -15,9 +18,14 @@ class BunnyTest {
         var worst = 0.0
         for ((key, group) in poses.map { it as Map<*, *> }.groupBy { it["action"] to it["mood"] }) {
             val (action, moodName) = key
-            val mood = Mood.entries.first { it.name.replace("_", "").equals(moodName as String, ignoreCase = true) }
-            val bunny = Bunny(mood) { .6 }.apply { nextIdle = 99.0; blinkAt = 99.0 }
-            if (action == "pull") bunny.pull(90.0, -130.0) else if (action != null) bunny.play(Move.valueOf((action as String).uppercase()))
+            val mood = Mood.entries.first {
+                it.name.replace("_", "").equals(moodName as String, ignoreCase = true)
+            }
+            val bunny = Bunny(mood) { .6 }
+            bunny.nextIdle = 99.0
+            bunny.blinkAt = 99.0
+            if (action == "pull") bunny.pull(90.0, -130.0)
+            else if (action != null) bunny.play(Move.valueOf((action as String).uppercase()))
             for (frame in 1..60) {
                 bunny.step(1 / 60.0)
                 if (action == "pull" && frame == 30) bunny.letGo()
@@ -25,14 +33,16 @@ class BunnyTest {
                 fun check(what: String, expected: Any?, actual: Double) {
                     val off = abs(expected as Double - actual)
                     worst = maxOf(worst, off)
-                    if (off > TOLERANCE) wrong += "$action/$moodName at ${pose["t"]}: $what is $actual, not $expected"
+                    if (off <= TOLERANCE) return
+                    wrong += "$action/$moodName at ${pose["t"]}: $what is $actual, not $expected"
                 }
-                check("py", pose["py"], bunny.py)
+                check("py", pose["py"], bunny.y)
                 val springs = pose["springs"] as Map<*, *>
                 assertEquals(20, springs.size)
-                for ((name, value) in springs) check(name as String, value, bunny.spring(name).v)
+                for ((name, value) in springs) check(name as String, value, bunny.spring(name).now)
                 for ((name, ear) in listOf("earL" to bunny.ears[0], "earR" to bunny.ears[1])) {
-                    (pose[name] as List<*>).forEachIndexed { i, value -> check("$name[$i]", value, ear.angle[i]) }
+                    val angles = pose[name] as List<*>
+                    angles.forEachIndexed { i, value -> check("$name[$i]", value, ear.angle[i]) }
                 }
                 val top = DoubleArray(2).also { bunny.bend(.0, -250.0, it) }
                 (pose["top"] as List<*>).forEachIndexed { i, value -> check("top[$i]", value, top[i]) }
@@ -43,11 +53,28 @@ class BunnyTest {
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
 
+    /** golden.json was made by the first, JavaScript bunny, which had shorter names. */
     private fun Bunny.spring(name: String) = when (name) {
-        "sy" -> sy; "lean" -> lean; "rot" -> rot; "px" -> px; "melt" -> melt; "lid" -> lid
-        "lookX" -> lookX; "lookY" -> lookY; "open" -> open; "foot" -> foot; "squint" -> squint; "prop" -> prop
-        "pawLx" -> pawLx; "pawLy" -> pawLy; "pawRx" -> pawRx; "pawRy" -> pawRy
-        "earL" -> earL; "earR" -> earR; "bendL" -> bendL; "bendR" -> bendR
+        "sy" -> stretch
+        "lean" -> lean
+        "rot" -> twist
+        "px" -> shift
+        "melt" -> melt
+        "lid" -> lid
+        "lookX" -> lookX
+        "lookY" -> lookY
+        "open" -> mouthOpen
+        "foot" -> foot
+        "squint" -> squint
+        "prop" -> prop
+        "pawLx" -> pawLeftX
+        "pawLy" -> pawLeftY
+        "pawRx" -> pawRightX
+        "pawRy" -> pawRightY
+        "earL" -> earLeft
+        "earR" -> earRight
+        "bendL" -> bendLeft
+        "bendR" -> bendRight
         else -> error(name)
     }
 
@@ -60,8 +87,8 @@ class BunnyTest {
                 if (i % 500 == 40) bunny.letGo()
                 if (i % 700 == 300) bunny.poke()
                 assertTrue("$mood ears", bunny.ears.all { e -> e.angle.all { it.isFinite() } })
-                assertTrue("$mood height", bunny.sy.v.isFinite() && abs(bunny.sy.v) < 4)
-                assertTrue("$mood floor", bunny.py <= 0)
+                assertTrue("$mood height", bunny.stretch.now.isFinite() && abs(bunny.stretch.now) < 4)
+                assertTrue("$mood floor", bunny.y <= 0)
             }
         }
     }
@@ -71,7 +98,10 @@ class BunnyTest {
         for (move in Move.entries) {
             val bunny = Bunny(Mood.HEALTHY).apply { play(move) }
             var frames = 0
-            while (bunny.move == move && frames < 360) { bunny.step(1 / 60.0); frames++ }
+            while (bunny.move == move && frames < 360) {
+                bunny.step(1 / 60.0)
+                frames++
+            }
             assertTrue("$move never ends", frames < 360)
         }
     }
@@ -81,7 +111,7 @@ class BunnyTest {
         bunny.changeMood(Mood.HEALTHY)
         assertEquals(Move.BINKY, bunny.move)
         var highest = 0.0
-        bunny.run(1.0) { highest = minOf(highest, bunny.py) }
+        bunny.run(1.0) { highest = minOf(highest, bunny.y) }
         assertTrue("jumped $highest", highest < -100)
         bunny.changeMood(Mood.TIRED)
         assertEquals(null, bunny.move)
@@ -90,27 +120,30 @@ class BunnyTest {
     @Test fun `calm means no idle movements and no jump`() {
         val bunny = Bunny(Mood.SICK, calm = true)
         bunny.changeMood(Mood.HEALTHY)
-        bunny.run(30.0) { assertEquals(null, bunny.move); assertFalse(bunny.inAir) }
+        bunny.run(30.0) {
+            assertEquals(null, bunny.move)
+            assertFalse(bunny.inAir)
+        }
     }
 
     @Test fun `it looks at a finger and then away`() {
         val bunny = Bunny(Mood.HEALTHY, calm = true)
         bunny.lookAt(300.0, -130.0)
         bunny.run(1.0)
-        assertEquals(1.0, bunny.lookX.v, .05)
+        assertEquals(1.0, bunny.lookX.now, .05)
         bunny.lookAway()
         bunny.run(1.0)
-        assertEquals(.0, bunny.lookX.v, .05)
+        assertEquals(.0, bunny.lookX.now, .05)
     }
 
     @Test fun `it stretches when pulled up and springs back`() {
         val bunny = Bunny(Mood.HEALTHY, calm = true)
         bunny.pull(.0, -150.0)
         bunny.run(1.0)
-        assertTrue(bunny.sy.v > 1.4)
+        assertTrue(bunny.stretch.now > 1.4)
         bunny.letGo()
         bunny.run(2.0)
-        assertEquals(1.0, bunny.sy.v, .01)
+        assertEquals(1.0, bunny.stretch.now, .01)
     }
 
     private companion object {
@@ -121,13 +154,16 @@ class BunnyTest {
 
     @Test fun `a pull upwards lifts it and a flick throws it, and it comes home on its feet`() {
         val bunny = free()
-        for (i in 1..20) { bunny.pull(i * 6.0, -i * 14.0); bunny.step(1 / 60.0) }
+        for (i in 1..20) {
+            bunny.pull(i * 6.0, -i * 14.0)
+            bunny.step(1 / 60.0)
+        }
         assertTrue(bunny.carried)
-        assertTrue("lifted to ${bunny.py}", bunny.py < -80)
+        assertTrue("lifted to ${bunny.y}", bunny.y < -80)
         bunny.letGo()
         assertFalse(bunny.carried)
         var highest = 0.0
-        bunny.run(1.0) { highest = minOf(highest, bunny.py) }
+        bunny.run(1.0) { highest = minOf(highest, bunny.y) }
         assertTrue("flew to $highest", highest < -180)
         bunny.run(9.0)
         assertEquals(0.0, bunny.x, 3.0)
@@ -148,8 +184,10 @@ class BunnyTest {
                 bunny.tilt = if (i / 400 % 2 == 0) 0.0 else if (i / 800 % 2 == 0) .9 else -.9
                 bunny.step(1 / 60.0)
                 assertTrue("$mood x ${bunny.x}", abs(bunny.x) <= 170.0)
-                assertTrue("$mood y ${bunny.py}", bunny.py <= 0 && bunny.py > -700)
-                assertTrue("$mood shape ${bunny.sy.v}", bunny.sy.v.isFinite() && abs(bunny.sy.v) < 5 && bunny.turn.isFinite())
+                assertTrue("$mood y ${bunny.y}", bunny.y <= 0 && bunny.y > -700)
+                val stretch = bunny.stretch.now
+                assertTrue("$mood shape $stretch", stretch.isFinite() && abs(stretch) < 5)
+                assertTrue("$mood turn", bunny.turn.isFinite())
                 assertTrue("$mood ears", bunny.ears.all { e -> e.angle.all { it.isFinite() } })
             }
         }
@@ -167,11 +205,14 @@ class BunnyTest {
     @Test fun `stroking makes hearts and then stops`() {
         val bunny = free(Mood.SICK)
         var hearts = 0
-        bunny.run(2.0) { bunny.stroke(20.0); hearts = maxOf(hearts, bunny.bits.count { it.kind == BitKind.HEART }) }
+        bunny.run(2.0) {
+            bunny.stroke(20.0)
+            hearts = maxOf(hearts, bunny.bits.count { it.kind == BitKind.HEART })
+        }
         assertTrue(hearts >= 2)
-        assertTrue(bunny.joy.v > .9)
+        assertTrue(bunny.joy.now > .9)
         bunny.run(3.0)
-        assertTrue(bunny.joy.v < .05)
+        assertTrue(bunny.joy.now < .05)
     }
 
     @Test fun `without room it stays where it is`() {
@@ -192,21 +233,46 @@ private class Json(private val text: String) {
     @Suppress("UNCHECKED_CAST")
     fun read() = value() as Map<String, Any?>
 
-    private fun peek(): Char { while (text[at].isWhitespace()) at++; return text[at] }
+    /** The next character that is not a space. */
+    private fun peek(): Char {
+        while (text[at].isWhitespace()) at++
+        return text[at]
+    }
 
     private fun value(): Any? = when (peek()) {
-        '{' -> buildMap { items('}') { val key = string(); check(peek() == ':'); at++; put(key, value()) } }
+        '{' -> buildMap {
+            items('}') {
+                val key = string()
+                check(peek() == ':')
+                at++
+                put(key, value())
+            }
+        }
         '[' -> buildList { items(']') { add(value()) } }
         '"' -> string()
-        'n' -> { at += 4; null }
-        else -> { val from = at; while (text[at] in "-+.eE0123456789") at++; text.substring(from, at).toDouble() }
+        'n' -> null.also { at += "null".length }
+        else -> number()
     }
 
     private fun items(end: Char, item: () -> Unit) {
         at++
-        while (peek() != end) { item(); if (peek() == ',') at++ }
+        while (peek() != end) {
+            item()
+            if (peek() == ',') at++
+        }
         at++
     }
 
-    private fun string(): String { peek(); val from = ++at; at = text.indexOf('"', at) + 1; return text.substring(from, at - 1) }
+    private fun number(): Double {
+        val from = at
+        while (text[at] in "-+.eE0123456789") at++
+        return text.substring(from, at).toDouble()
+    }
+
+    private fun string(): String {
+        peek()
+        val from = ++at
+        at = text.indexOf('"', at) + 1
+        return text.substring(from, at - 1)
+    }
 }
