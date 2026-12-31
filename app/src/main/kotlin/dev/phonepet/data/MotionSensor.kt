@@ -34,20 +34,26 @@ class MotionSensor(context: Context, private val motion: Motion) : SensorEventLi
         val force = sqrt(x * x + y * y + z * z)
         if (abs(force - SensorManager.GRAVITY_EARTH) < SHAKE || event.timestamp < quietUntil) return
         // A shake is a few jolts in a short time, not one knock.
-        if (event.timestamp - firstJolt > 700_000_000L) {
+        if (event.timestamp - firstJolt > SHAKE_TIME) {
             firstJolt = event.timestamp
             jolts = 0
         }
-        if (++jolts >= 4) {
+        if (++jolts >= JOLTS) {
             motion.shaken()
             jolts = 0
-            quietUntil = event.timestamp + 1_500_000_000L
+            quietUntil = event.timestamp + REST
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
 
     private companion object {
+        /** How much stronger or weaker than lying still a jolt is, in m/s². */
         const val SHAKE = 9f
+        const val JOLTS = 4
+
+        /** In nanoseconds. All jolts of one shake come in this time, and then there is a rest. */
+        const val SHAKE_TIME = 700_000_000L
+        const val REST = 1_500_000_000L
     }
 }

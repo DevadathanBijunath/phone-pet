@@ -24,7 +24,7 @@ class Choices(context: Context) {
         get() = store.getBoolean("set_up", false)
         set(value) = store.edit { putBoolean("set_up", value) }
 
-    /** Only so the pet can start from it next time and show the change. It is never used to work out its health. */
+    /** So that the pet starts from it next time and shows the change. Its health is never worked out from it. */
     var lastMood: Mood?
         get() = store.getString("last_mood", null)?.let { name -> Mood.entries.find { it.name == name } }
         set(value) = store.edit { putString("last_mood", value?.name) }
@@ -32,7 +32,8 @@ class Choices(context: Context) {
     var outfit: Outfit
         get() {
             val species = petCalled(store.getString("pet", null))
-            val coat = species.coats.find { it.name == store.getString("coat", null) } ?: species.coats.first()
+            val coatName = store.getString("coat", null)
+            val coat = species.coats.find { it.name == coatName } ?: species.coats.first()
             return Outfit(species, coat, Wear.called(store.getString("wear", null)))
         }
         set(value) = store.edit {

@@ -4,14 +4,12 @@ import android.annotation.SuppressLint
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.util.Log
 import dev.phonepet.ui.Talk
 import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /**
  * Listens until you stop talking and says it back in a squeaky voice.
@@ -19,6 +17,7 @@ import kotlin.math.sqrt
  * What it hears stays in the phone's memory until it has been said back. It is never written down.
  */
 class Echo(private val talk: Talk) {
+    /** Goes up at every start and stop. A thread whose number is no longer the newest one ends by itself. */
     @Volatile private var running = 0
 
     /** Needs the microphone permission. Asking again while it listens or talks stops it. */
@@ -46,11 +45,14 @@ class Echo(private val talk: Talk) {
         }
     }
 
+    /** The words without the silence around them, or null when nobody said anything. */
     @SuppressLint("MissingPermission") // The caller asks first, and without it this throws and is caught.
     private fun listen(me: Int): ShortArray? {
-        val least = AudioRecord.getMinBufferSize(HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val mono = AudioFormat.CHANNEL_IN_MONO
+        val format = AudioFormat.ENCODING_PCM_16BIT
+        val least = AudioRecord.getMinBufferSize(HZ, mono, format)
         val microphone = AudioRecord(
-            MediaRecorder.AudioSource.MIC, HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(least, PIECE * 8),
+            MediaRecorder.AudioSource.MIC, HZ, mono, format, max(least, PIECE * 8),
         )
         try {
             microphone.startRecording()
@@ -75,16 +77,8 @@ class Echo(private val talk: Talk) {
     }
 
     private fun say(words: ShortArray, me: Int) {
-        val speaker = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            // Played faster than it was recorded, so it is higher.
-            .setAudioFormat(
-                AudioFormat.Builder().setSampleRate((HZ * SQUEAKY).toInt()).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-            )
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(words.size * 2)
-            .build()
+        // Played faster than it was recorded, so it is higher.
+        val speaker = playerFor(words, (HZ * SQUEAKY).toInt(), AudioAttributes.CONTENT_TYPE_SPEECH)
         try {
             speaker.write(words, 0, words.size)
             speaker.play()
@@ -102,58 +96,14 @@ class Echo(private val talk: Talk) {
     }
 
     private companion object {
+        /** Samples a second. */
         const val HZ = 16_000
+
+        /** How much faster it is said back. */
         const val SQUEAKY = 1.55
-        /** A fiftieth of a second. */
+
+        /** A fiftieth of a second, in samples. */
         const val PIECE = 320
         const val MOST_SECONDS = 10
-    }
-}
-
-internal fun loudness(samples: ShortArray, from: Int, count: Int): Float {
-    if (count <= 0) return 0f
-    var sum = 0.0
-    for (i in from until from + count) sum += samples[i].toDouble() * samples[i]
-    return sqrt(sum / count).toFloat()
-}
-
-/** Quiet voices are made louder. */
-internal fun tidy(words: ShortArray): ShortArray {
-    val most = words.maxOf { kotlin.math.abs(it.toInt()) }.coerceAtLeast(1)
-    val more = (26_000f / most).coerceIn(1f, 8f)
-    return ShortArray(words.size) { (words[it] * more).toInt().coerceIn(-32_767, 32_767).toShort() }
-}
-
-/** Finds where the words start and stop, one piece of a fiftieth of a second at a time. */
-internal class Hearing {
-    var first = -1
-        private set
-    var last = -1
-        private set
-    private var n = 0
-    private var room = Float.MAX_VALUE
-    private var loudInARow = 0
-
-    val heard get() = first >= 0
-
-    /** Quiet for a while after some words, or nobody said anything. */
-    val done get() = if (heard) n - last > QUIET_AFTER else n > NOBODY
-
-    fun add(loudness: Float) {
-        // The first pieces can be empty while the microphone wakes up.
-        if (loudness > 1f) room = min(room, loudness) * 1.002f
-        val loud = loudness > max(LEAST, room * 3.2f)
-        loudInARow = if (loud) loudInARow + 1 else 0
-        if (loudInARow >= 3) {
-            if (first < 0) first = n - 2
-            last = n
-        }
-        n++
-    }
-
-    private companion object {
-        const val LEAST = 260f
-        const val QUIET_AFTER = 38
-        const val NOBODY = 250
     }
 }

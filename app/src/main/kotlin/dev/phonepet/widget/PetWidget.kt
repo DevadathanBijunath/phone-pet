@@ -1,10 +1,6 @@
 package dev.phonepet.widget
 
 import android.app.PendingIntent
-import android.app.job.JobInfo
-import android.app.job.JobParameters
-import android.app.job.JobScheduler
-import android.app.job.JobService
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -20,7 +16,6 @@ import android.widget.RemoteViews
 import dev.phonepet.MainActivity
 import dev.phonepet.R
 import dev.phonepet.data.Choices
-import dev.phonepet.data.DayNotes
 import dev.phonepet.data.PhoneUsage
 import dev.phonepet.health.PetHealth
 import dev.phonepet.health.Reading
@@ -54,8 +49,9 @@ class PetWidget : AppWidgetProvider() {
         refresh(context)
     }
 
-    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
-        refresh(context)
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, id: Int, options: Bundle,
+    ) = refresh(context)
 
     override fun onDisabled(context: Context) = WidgetRefreshJob.stop(context)
 
@@ -94,27 +90,27 @@ class PetWidget : AppWidgetProvider() {
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     RemoteViews(mapOf(SizeF(100f, 100f) to small, SizeF(WIDE_FROM.toFloat(), 80f) to wide))
                 } else {
-                    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    val options = manager.getAppWidgetOptions(id)
+                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                     if (width >= WIDE_FROM) wide else small
                 }
                 manager.updateAppWidget(id, views)
             }
         }
 
-        private fun views(context: Context, layout: Int, reading: Reading, picture: Bitmap, now: Long): RemoteViews {
-            fun text(words: Words): String =
-                context.getString(words.id, *words.parts.map { if (it is Words) text(it) else it }.toTypedArray())
-
+        private fun views(
+            context: Context, layout: Int, reading: Reading, picture: Bitmap, now: Long,
+        ): RemoteViews {
             val time = DateFormat.getTimeFormat(context).format(Date(now))
-            val left = when (reading) {
-                is Reading.Known ->
-                    if (reading.timeLeft > 0) Words(R.string.widget_left, duration(roundedUp(reading.timeLeft)))
-                    else Words(R.string.widget_over, duration(reading.overLimit / PetHealth.MINUTE))
-                is Reading.NotSure ->
-                    Words(if (reading.why == Unknown.NO_DATA) R.string.widget_unsure_data else R.string.widget_unsure)
-            }
-            val leftText = text(left)
-            val feelingText = text(feeling(reading))
+            val leftText = context.text(timeLeft(reading))
+            val feelingText = context.text(feeling(reading))
+            val openApp = PendingIntent.getActivity(
+                context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            )
+            val refresh = PendingIntent.getBroadcast(
+                context, 0,
+                Intent(context, PetWidget::class.java).setAction(REFRESH), PendingIntent.FLAG_IMMUTABLE,
+            )
             return RemoteViews(context.packageName, layout).apply {
                 setImageViewBitmap(R.id.pet, picture)
                 setTextViewText(R.id.time_left, leftText)
@@ -125,54 +121,28 @@ class PetWidget : AppWidgetProvider() {
                     setViewVisibility(R.id.feeling, if (reading is Reading.Known) View.VISIBLE else View.GONE)
                 }
                 setContentDescription(android.R.id.background, "$feelingText. $leftText")
-                setOnClickPendingIntent(
-                    android.R.id.background,
-                    PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
-                )
-                setOnClickPendingIntent(
-                    R.id.as_of,
-                    PendingIntent.getBroadcast(
-                        context, 0, Intent(context, PetWidget::class.java).setAction(REFRESH), PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                )
+                setOnClickPendingIntent(android.R.id.background, openApp)
+                setOnClickPendingIntent(R.id.as_of, refresh)
             }
         }
 
+        private fun timeLeft(reading: Reading): Words = when (reading) {
+            is Reading.Known ->
+                if (reading.timeLeft > 0) Words(R.string.widget_left, duration(roundedUp(reading.timeLeft)))
+                else Words(R.string.widget_over, duration(reading.overLimit / PetHealth.MINUTE))
+            is Reading.NotSure ->
+                if (reading.why == Unknown.NO_DATA) Words(R.string.widget_unsure_data)
+                else Words(R.string.widget_unsure)
+        }
+
+        /** Words can have other words inside them, like "20 min" in "20 min left". */
+        private fun Context.text(words: Words): String =
+            getString(words.id, *words.parts.map { if (it is Words) text(it) else it }.toTypedArray())
+
+        /** From this width on, in dp, there is room for words next to the pet. */
         private const val WIDE_FROM = 200
+
+        /** The pet's picture is this many pixels wide and high. */
         private const val PICTURE = 400
-    }
-}
-
-/**
- * Updates the widget about every 15 minutes, the shortest gap Android allows for repeating work.
- * It never wakes a sleeping phone and it waits when the battery is low.
- */
-class WidgetRefreshJob : JobService() {
-    override fun onStartJob(params: JobParameters): Boolean {
-        PetWidget.refreshSoon(this) {
-            // A good moment to write yesterday in the diary, before Android forgets it.
-            DayNotes(this).update()
-            jobFinished(params, false)
-        }
-        return true
-    }
-
-    override fun onStopJob(params: JobParameters) = false
-
-    companion object {
-        private const val ID = 1
-
-        fun start(context: Context) {
-            val jobs = context.getSystemService(JobScheduler::class.java)
-            if (jobs.getPendingJob(ID) != null) return
-            jobs.schedule(
-                JobInfo.Builder(ID, ComponentName(context, WidgetRefreshJob::class.java))
-                    .setPeriodic(15 * PetHealth.MINUTE)
-                    .setRequiresBatteryNotLow(true)
-                    .build(),
-            )
-        }
-
-        fun stop(context: Context) = context.getSystemService(JobScheduler::class.java).cancel(ID)
     }
 }

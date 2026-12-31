@@ -38,7 +38,8 @@ class PhoneUsage(private val context: Context) {
         val zone = ZoneId.systemDefault()
         val access = hasAccess()
         val apps = choices.apps
-        val events = if (access && apps.isNotEmpty()) events(PetHealth.historyStart(now, zone), now) else emptyList()
+        val canRead = access && apps.isNotEmpty()
+        val events = if (canRead) events(PetHealth.historyStart(now, zone), now) else emptyList()
         return PetHealth.read(access, apps, events, choices.limitMinutes * PetHealth.MINUTE, now, zone)
     }
 
