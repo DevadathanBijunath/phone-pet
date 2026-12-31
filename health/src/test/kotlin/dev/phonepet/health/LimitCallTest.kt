@@ -25,7 +25,11 @@ class LimitCallTest {
 
     @Test fun `five more minutes are five minutes, and then it comes back`() {
         var last = LimitCall().due(0, 0)!!.moreTime(0)
-        val calls = (0L..22L).filter { over -> last.due(0, over * minute)?.also { last = it.moreTime(over * minute) } != null }
+        val calls = (0L..22L).filter { over ->
+            val call = last.due(0, over * minute)
+            if (call != null) last = call.moreTime(over * minute)
+            call != null
+        }
         assertEquals(listOf(5L, 10L, 15L, 20L), calls)
     }
 

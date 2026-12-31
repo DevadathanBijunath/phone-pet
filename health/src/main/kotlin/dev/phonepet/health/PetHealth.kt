@@ -22,7 +22,7 @@ sealed interface Reading {
         val limit: Long,
         /** Time since the chosen apps were last used. Null when they are open right now. */
         val awayFor: Long?,
-        /** More time away needed to feel one step better. Null when well, or when only a night's rest helps. */
+        /** Time away needed to feel one step better. Null when well, or when only a night's rest helps. */
         val restNeeded: Long?,
         /** True when the pet is still unwell from yesterday, not from today. */
         val leftOverFromYesterday: Boolean,
@@ -98,10 +98,12 @@ object PetHealth {
         val from = historyStart(now, zone)
         val known = clip(mergeSessions(sessions), from, now)
 
-        val yesterday = Day(cap).also { it.live(clip(known, from, dayStart), from, dayStart, restingSince = from) }
+        val yesterday = Day(cap)
+        yesterday.live(clip(known, from, dayStart), from, dayStart, restingSince = from)
         val lastBefore = known.lastOrNull { it.start < dayStart }?.end?.coerceAtMost(dayStart) ?: from
         val todaySessions = clip(known, dayStart, now)
-        val day = Day(cap, yesterday.strain).also { it.live(todaySessions, dayStart, now, lastBefore) }
+        val day = Day(cap, yesterday.strain)
+        day.live(todaySessions, dayStart, now, restingSince = lastBefore)
 
         val condition = condition(day.strain / cap, day.used >= cap)
         val lastEnd = known.lastOrNull()?.end

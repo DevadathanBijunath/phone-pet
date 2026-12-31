@@ -41,7 +41,12 @@ class PetHealthTest {
     }
 
     @Test fun `it gets worse step by step`() {
-        val expected = mapOf(44L to HEALTHY, 45L to TIRED, 59L to TIRED, 60L to SICK, 89L to SICK, 90L to VERY_SICK, 300L to VERY_SICK)
+        val expected = mapOf(
+            44L to HEALTHY,
+            45L to TIRED, 59L to TIRED,
+            60L to SICK, 89L to SICK,
+            90L to VERY_SICK, 300L to VERY_SICK,
+        )
         for ((minutes, state) in expected) {
             val start = at("15 12:00")
             val now = start + minutes * MINUTE
@@ -143,8 +148,11 @@ class PetHealthTest {
         assertFalse(pet.leftOverFromYesterday)
     }
 
-    @Test fun `use older than yesterday does not matter`() =
-        assertEquals(assess("15 12:00"), assess("15 12:00", used("13 10:00", 600)).copy(awayFor = assess("15 12:00").awayFor))
+    @Test fun `use older than yesterday does not matter`() {
+        val without = assess("15 12:00")
+        val with = assess("15 12:00", used("13 10:00", 600))
+        assertEquals(without, with.copy(awayFor = without.awayFor))
+    }
 
     // Sleep
 
@@ -202,15 +210,21 @@ class PetHealthTest {
     @Test fun `days with a clock change have the right length`() {
         val newYork = ZoneId.of("America/New_York")
         fun noon(date: String) = LocalDateTime.parse("${date}T12:00").atZone(newYork).toInstant().toEpochMilli()
-        fun length(date: String) = PetHealth.assess(emptyList(), limit, noon(date), newYork).let { it.dayEnd - it.dayStart }
+        fun length(date: String): Long {
+            val day = PetHealth.assess(emptyList(), limit, noon(date), newYork)
+            return day.dayEnd - day.dayStart
+        }
         assertEquals(23 * HOUR, length("2026-03-08"))
         assertEquals(25 * HOUR, length("2026-11-01"))
     }
 
     // When we do not know
 
-    private fun read(access: Boolean = true, apps: Set<String> = setOf("video"), events: List<UsageEvent> = emptyList()) =
-        PetHealth.read(access, apps, events, limit, at("15 12:00"), india)
+    private fun read(
+        access: Boolean = true,
+        apps: Set<String> = setOf("video"),
+        events: List<UsageEvent> = emptyList(),
+    ) = PetHealth.read(access, apps, events, limit, at("15 12:00"), india)
 
     @Test fun `without access it does not guess`() =
         assertEquals(Reading.NotSure(Unknown.NO_ACCESS), read(access = false))
