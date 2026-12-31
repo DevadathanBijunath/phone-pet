@@ -56,6 +56,8 @@ The bunny is not a video or a set of pictures. Its body is a handful of springs 
 
 The movement is in [`bunny/`](bunny/src/main/kotlin/dev/phonepet/bunny) and the pencil drawing in [`PetPainter.kt`](app/src/main/kotlin/dev/phonepet/ui/PetPainter.kt). The tests compare 68 exact poses.
 
+To read the code from the start, or to change something yourself, see [How it works](docs/how-it-works.md).
+
 ## What it asks for
 
 | Permission | Why |
@@ -95,7 +97,7 @@ Run the tests and checks:
 | `health/` | The pet's rules and their tests. Plain Kotlin, no Android. |
 | `app/` | The screens, the widget, and the code that reads app time. |
 | `bunny/` | How the pets move and what they look like, with tests. Plain Kotlin, no Android. |
-| `docs/` | Pictures for this page. |
+| `docs/` | [How it works](docs/how-it-works.md), [how to make a pet](docs/make-a-pet.md), and the pictures for this page. |
 
 ## Good to know
 
