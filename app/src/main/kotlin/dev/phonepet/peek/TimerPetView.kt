@@ -24,10 +24,15 @@ import kotlin.math.sin
 /** The small pet that sits at the bottom of the app you are in, holding the time you have left. */
 @SuppressLint("ViewConstructor") // Only ever made by PeekService.
 class TimerPetView(
-    context: Context, outfit: Outfit, mood: Mood, calm: Boolean,
+    context: Context,
+    outfit: Outfit,
+    mood: Mood,
+    calm: Boolean,
     private val onMove: (dx: Float, dy: Float) -> Unit,
     private val onPlaced: () -> Unit,
+    /** The person flicked it away. */
     private val onSentAway: () -> Unit,
+    /** It has slipped off the screen. */
     private val onGone: () -> Unit,
 ) : View(context) {
     private val pet = bodyOf(outfit, mood, calm)
@@ -43,13 +48,16 @@ class TimerPetView(
     private var over = 0L
     private var readAt = 0L
 
+    // The finger: where and when it was last, how far it went, and how fast it goes sideways.
     private var lastX = 0f
     private var lastY = 0f
-    private var moved = 0f
-    private var dragging = false
-    private var smoothUntil = 0L
-    private var speed = 0f
     private var lastTime = 0L
+    private var moved = 0f
+    private var speed = 0f
+    private var dragging = false
+
+    /** Until then it draws every picture, because somebody touched it. */
+    private var smoothUntil = 0L
 
     fun show(timeLeft: Long, overLimit: Long, mood: Mood) {
         left = timeLeft
@@ -73,9 +81,9 @@ class TimerPetView(
             post(onGone)
             return
         }
-        val scale = height / 400f
+        val scale = height / UNITS_HIGH
         val hidden = (1 - up) * height
-        stamp.draw(canvas, pet, MIDDLE * scale, height * .95f + hidden, scale, SHADOW)
+        stamp.draw(canvas, pet, MIDDLE * scale, height * FLOOR + hidden, scale, SHADOW)
         sign(canvas, scale, hidden)
         // Far fewer pictures a second while nobody touches it, to save battery.
         when {
@@ -85,13 +93,15 @@ class TimerPetView(
         }
     }
 
+    /** The paper with the time on it. */
     private fun sign(canvas: Canvas, scale: Float, hidden: Float) {
         val time = timer(left, over, SystemClock.elapsedRealtime() - readAt)
         // As wide as the widest digits, so it does not shake while it counts.
         val wide = number.measureText(time.replace(Regex("\\d"), "0")) + 44
         canvas.withTranslation((MIDDLE + 103 + wide / 2) * scale, height * .80f + hidden) {
             scale(scale, scale)
-            rotate(-3f + if (pet.calm) 0f else sin(pet.t * 2.1).toFloat() * 1.2f)
+            rotate(-3f + if (pet.calm) 0f else sin(pet.time * 2.1).toFloat() * 1.2f)
+            // The paper is a little off its line, like the colours of the pet.
             drawRoundRect(-wide / 2 + 4, -58f, wide / 2 + 4, 52f, 16f, 16f, paper)
             drawRoundRect(-wide / 2, -62f, wide / 2, 48f, 16f, 16f, edge)
             number.color = if (time.startsWith("+")) RED else INK
@@ -138,11 +148,7 @@ class TimerPetView(
                 val fast = if (event.eventTime - lastTime > 80) 0f else speed
                 pet.letGo()
                 when {
-                    !dragging -> if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        val scale = height / 400f
-                        tapped = doubleArrayOf((event.x / scale - MIDDLE).toDouble(), ((event.y - height * .95f) / scale).toDouble())
-                        performClick()
-                    }
+                    !dragging -> if (event.actionMasked == MotionEvent.ACTION_UP) tap(event)
                     abs(fast) > FLICK * resources.displayMetrics.density -> onSentAway()
                     else -> onPlaced()
                 }
@@ -152,12 +158,21 @@ class TimerPetView(
         if (event.actionMasked != MotionEvent.ACTION_UP) lastTime = event.eventTime
         lastX = event.rawX
         lastY = event.rawY
-        smoothUntil = System.nanoTime() + 2_000_000_000L
+        smoothUntil = System.nanoTime() + SMOOTH_FOR
         invalidate()
         return true
     }
 
+    /** Where the finger was, in the pet's units. Null when TalkBack clicked. */
     private var tapped: DoubleArray? = null
+
+    private fun tap(event: MotionEvent) {
+        val scale = height / UNITS_HIGH
+        val x = event.x / scale - MIDDLE
+        val y = (event.y - height * FLOOR) / scale
+        tapped = doubleArrayOf(x.toDouble(), y.toDouble())
+        performClick()
+    }
 
     override fun performClick(): Boolean {
         super.performClick()
@@ -167,9 +182,21 @@ class TimerPetView(
     }
 
     private companion object {
-        /** Room for a sick pet, which is wider. */
+        /** The window is this many of the pet's units high. */
+        const val UNITS_HIGH = 400f
+
+        /** How far down the window the pet's feet are. */
+        const val FLOOR = .95f
+
+        /** The pet's middle, in units from the left. There is room for a sick pet, which is wider. */
         const val MIDDLE = 222f
+
+        /** A finger this fast sends it away, in dp a second. */
         const val FLICK = 1300
+
+        /** Two seconds, in nanoseconds. */
+        const val SMOOTH_FOR = 2_000_000_000L
+
         const val INK = 0xFF22305F.toInt()
         const val RED = 0xFFD23B2A.toInt()
     }
